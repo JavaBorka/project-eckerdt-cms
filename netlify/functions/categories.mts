@@ -16,7 +16,7 @@ interface Category {
 }
 
 export default async (request: Request) => {
-  // Step 1: Support GET and POST only.
+  // Support GET and POST only.
   if (request.method !== "GET" && request.method !== "POST") {
     return Response.json(
       { message: "Method not allowed" },
@@ -43,7 +43,7 @@ export default async (request: Request) => {
       return Response.json(categories, { status: 200 });
     }
 
-    // Step 2: Read and validate the POST JSON body.
+    // POST: Read and validate the JSON body.
     let body: unknown;
 
     try {
@@ -77,12 +77,32 @@ export default async (request: Request) => {
       );
     }
 
-    // Temporary test response. Step 3 will INSERT into PostgreSQL
-    // and return 201 Created with the Category object.
-    return Response.json(
-      { message: "Valid category input", name },
-      { status: 200 },
-    );
+    // POST: Insert the validated category into PostgreSQL.
+    // The database generates id and uses is_system = false by default.
+    const db = getDatabase();
+    const insertedRows = await db.sql<CategoryRow>`
+      INSERT INTO categories (name)
+      VALUES (${name})
+      ON CONFLICT DO NOTHING
+      RETURNING id, name, is_system
+    `;
+
+    // A conflicting category name was not inserted.
+    if (insertedRows.length === 0) {
+      return Response.json(
+        { message: "Category name already exists" },
+        { status: 400 },
+      );
+    }
+
+    const row = insertedRows[0];
+    const category: Category = {
+      id: row.id,
+      name: row.name,
+      isSystem: row.is_system,
+    };
+
+    return Response.json(category, { status: 201 });
   } catch (error) {
     console.error("Categories API error:", error);
     return Response.json({ message: "Internal server error" }, { status: 500 });
