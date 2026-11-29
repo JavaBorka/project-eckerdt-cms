@@ -40,10 +40,10 @@ function readCategoryName(body: unknown): string | null {
 export default async (request: Request, context: Context) => {
   const idParam = context.params.id;
   const isItemRoute = idParam !== undefined;
-  const allowedMethods = isItemRoute ? "PUT" : "GET, POST";
+  const allowedMethods = isItemRoute ? "PUT, DELETE" : "GET, POST";
 
   if (
-    (isItemRoute && request.method !== "PUT") ||
+    (isItemRoute && request.method !== "PUT" && request.method !== "DELETE") ||
     (!isItemRoute && request.method !== "GET" && request.method !== "POST")
   ) {
     return Response.json(
@@ -66,7 +66,7 @@ export default async (request: Request, context: Context) => {
       return Response.json(rows.map(toCategory), { status: 200 });
     }
 
-    // PUT /api/cms/categories/:id — validate ID from the URL.
+    // PUT or DELETE /api/cms/categories/:id — validate ID from the URL.
     let categoryId: number | undefined;
     if (isItemRoute) {
       if (!/^-?\d+$/.test(idParam)) {
@@ -87,9 +87,69 @@ export default async (request: Request, context: Context) => {
       // The Unknown system category is protected.
       if (categoryId === -1) {
         return Response.json(
-          { message: "System category cannot be modified" },
+          { message: "System category cannot be modified or deleted" },
           { status: 400 },
         );
+      }
+    }
+
+    // DELETE /api/cms/categories/:id
+    // Reassign articles and remove the category in one transaction.
+    if (request.method === "DELETE") {
+      const client = await db.pool.connect();
+
+      try {
+        await client.query("BEGIN");
+
+        // Lock the category row so concurrent updates/deletes cannot change it
+        // between checking its status and deleting it.
+        const existing = await client.query<CategoryRow>(
+          "SELECT id, name, is_system FROM categories WHERE id = $1 FOR UPDATE",
+          [categoryId!],
+        );
+
+        if (existing.rows.length === 0) {
+          await client.query("ROLLBACK");
+          return Response.json(
+            { message: "Category not found" },
+            { status: 404 },
+          );
+        }
+
+        if (existing.rows[0].is_system) {
+          await client.query("ROLLBACK");
+          return Response.json(
+            { message: "System category cannot be deleted" },
+            { status: 400 },
+          );
+        }
+
+        // Move every article assigned to this category to protected Unknown.
+        await client.query(
+          "UPDATE articles SET category_id = $1 WHERE category_id = $2",
+          [-1, categoryId!],
+        );
+
+        // Delete the category only after its articles have been reassigned.
+        await client.query(
+          "DELETE FROM categories WHERE id = $1 AND is_system = false",
+          [categoryId!],
+        );
+
+        await client.query("COMMIT");
+        return Response.json({ success: true }, { status: 200 });
+      } catch (error) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          console.error(
+            "Failed to roll back category deletion:",
+            rollbackError,
+          );
+        }
+        throw error;
+      } finally {
+        client.release();
       }
     }
 
