@@ -1,6 +1,8 @@
 # Database schema — PostgreSQL
 
-Five tables. The color palette visually groups entities; it has no database semantics. `PK` = Primary Key, `FK` = Foreign Key, `UK` = unique logical constraint/index.
+[Migration 0001](../netlify/database/migrations/0001_initial_schema/migration.sql) defines five tables in Netlify Database. [Netlify Functions](decisions.md#dec-005) access PostgreSQL through [direct, parameterized SQL](decisions.md#dec-006) using `@netlify/database`.
+
+In the diagram, `PK` marks a primary key, `FK` a foreign key and `UK` a uniqueness rule. For author and category names, uniqueness applies to a normalized expression. Colors group entities visually.
 
 ```mermaid
 flowchart TB
@@ -25,23 +27,32 @@ flowchart TB
 
 | Relationship | Cardinality | Business meaning |
 | --- | --- | --- |
-| Authors → Articles | 1 : 0..N | One author may have zero or many articles; each article must have exactly one author. |
-| Categories → Articles | 1 : 0..N | One category may contain zero or many articles; each article must have exactly one category. |
-| Media → Articles (main_image_id) | 1 : 0..N | Media may be the main image for many articles; each article must have one main image. |
-| Media → Articles (preview_image_id) | 1 : 0..N | Media may be used in many previews; each article must have one preview image. |
-| Media → HeroBanners (image_id) | 1 : 0..N | Media may appear in many banners; each banner must have one image. |
+| Authors → Articles | 1 : 0..N | One author may have zero or many articles. Each article must have exactly one author. |
+| Categories → Articles | 1 : 0..N | One category may contain zero or many articles. Each article must have exactly one category. |
+| Media → Articles (main_image_id) | 1 : 0..N | Media may be the main image for many articles. Each article must have one main image. |
+| Media → Articles (preview_image_id) | 1 : 0..N | Media may be used in many previews. Each article must have one preview image. |
+| Media → HeroBanners (image_id) | 1 : 0..N | Media may appear in many banners. Each banner must have one image. |
+
+The article and its preview share a row. Their separate image references allow the editor to reuse one image or choose different images. All five foreign keys use `ON DELETE RESTRICT`, so a parent record cannot be removed while a child row still references it.
 
 ## Constraints and backend rules
 
-- Author and category normalized names are unique (`lower(btrim(name))`) using expression indexes.
-- Article slugs are globally unique, including for inactive articles.
-- System records `Unknown` have ID `-1`; application must protect against modification/deletion.
-- Article preview is saved in the same row as article, not a separate table.
-- Media binary files are external; only metadata and URL are stored in PostgreSQL.
-- `content` and `preview_content` are nonempty JSON arrays; Plate node validation belongs in backend.
-- Partial unique index enforces at most one active published banner.
-- Soft deletion is represented by `is_active` rather than deleting database rows.
-- Direct media foreign keys prevent deletion while referenced. References embedded in Plate JSON require additional backend checks.
+The migration defines the database guarantees below. The backend column describes accepted requirements. See [known discrepancies](decisions.md#known-implementation-discrepancies) for current implementation gaps.
+
+| Data | PostgreSQL enforces | Backend responsibility |
+|---|---|---|
+| IDs | Each primary key is an `INTEGER` identity column. The migration explicitly seeds `-1` for the two fallback records. | Let PostgreSQL generate new IDs. [Validate IDs](decisions.md#dec-024) in the range 1–2,147,483,647, allowing `-1` only for the `Unknown` author and category. |
+| Names | `VARCHAR(255)`, a nonempty check after `btrim` and a unique index on `lower(btrim(name))` per table. | [Check for 1–255 characters before trimming](decisions.md#dec-014), then trim, reject blank values and store the result. Compare without regard to case while preserving accents. |
+| Slugs | Case-sensitive `UNIQUE(slug)` across all articles, including drafts and inactive records. | Enforce the [slug character rules](decisions.md#dec-052) before writing. |
+| Media | A nonblank `file_name`, a nonblank `url` up to 2,048 characters and `media_type` of `image`, `video` or `audio`. | Validate [HTTPS URL syntax](decisions.md#dec-054) locally. For each image reference, [check the registered type](decisions.md#dec-057). File bytes stay with the external provider. |
+| Editor content | Article and banner `content` and article `preview_content` must be nonempty `JSONB` arrays. | Require [meaningful text or a supported media block](decisions.md#dec-059), including in drafts. An empty paragraph alone passes the SQL check but fails this rule. |
+
+PostgreSQL `btrim(name)` removes ordinary spaces by default. JavaScript `trim()` also removes tabs and other whitespace. [Test these differences](decisions.md#dec-013) when validating names.
+
+### Deletion and reassignment
+
+- **Authors and categories** — The backend must protect both `Unknown` records from rename and deletion. Only categories have `is_system`. No trigger protects either fallback. When deleting a regular record, [reassign all affected articles](decisions.md#dec-038) to its fallback, [update their `updated_at`](decisions.md#dec-039) and delete the parent in one transaction. The current [category function](../netlify/functions/categories.mts) omits the timestamp update.
+- **Media** — Foreign keys cover the three direct image references. The backend must also [search Plate JSON](decisions.md#dec-062) in articles, previews and banners for `mediaId` references, including drafts and inactive records. Coordinate the check with concurrent content writes. Exact node paths depend on [DEC-090](decisions.md#dec-090). Only unreferenced metadata can be deleted.
 
 ## Publication lifecycle (articles and hero banners)
 
@@ -51,15 +62,8 @@ flowchart TB
 | TRUE | published | timestamp | Active published, public |
 | FALSE | NULL | NULL | Inactive, hidden publicly |
 
-`published_at` records first publication in the current activation cycle. Publishing updates to an already active published item does not change it; deactivation clears both `status` and `published_at`. Restoration makes an active draft. Publishing a different hero banner deactivates the previous one atomically.
+The state checks enforce these combinations. The backend sets [`published_at`](decisions.md#dec-044) on first publication, preserves it on edits and clears it on deactivation. Restoration creates an active draft from the same row. The database initializes `created_at` and `updated_at` on insert. The backend [maintains `updated_at`](decisions.md#dec-016) on subsequent changes.
 
-## Confirmed implementation decisions
+The partial unique index `hero_banners_one_visible_uq` limits visibility to one banner. [Publishing a replacement](decisions.md#dec-050) must deactivate the prior banner and publish its replacement in one transaction. The backend must also [serialize concurrent publications](decisions.md#dec-051), including when no banner is currently visible.
 
-- Database provider: **Netlify Database** (managed PostgreSQL); frontend hosting: Netlify. Node.js execution model is still to be chosen.
-- New empty database; create-table scripts are not migrations of existing populated tables.
-- Backend protects Unknown author/category records and maintains `updated_at`; no database triggers for these rules.
-- `UNIQUE(slug)` is case-sensitive and global.
-- Publication history is not preserved after deactivation.
-- Media `url` is `VARCHAR(2048)`, and OpenAPI matches via `maxLength: 2048`.
-- Media references inside Plate JSON require backend validation.
-- Keep SQL under `docs/sql` for documentation; deploy Netlify Database schema through committed migrations as described in `netlify-database.md`.
+See the [migration guide](netlify-database.md#documentation-versus-migrations) for the distinction between reference SQL and deployable changes.
