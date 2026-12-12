@@ -1,43 +1,18 @@
 openapi: 3.1.1
 info:
-  title: Custom CMS API — Mentoring Contract Draft
-  version: 0.6.5
-  description:
-    "Framework-independent API contract for a React/TypeScript CMS with a Node.js backend.
-
-
-    Mentor-agreed updates (2026-11-08): GET CMS articles accepts limit (default 10; clamps requests below 5 to 5 and above 100 to 100), returns articles instead of items and pageSize as the applied size; default sort newest; list returns 200 even with no matches. Create/update requests use unwrapped article properties with a nested preview and desired draft/published status. Backend generates article ID, timestamps and initial isActive. Article and preview are stored/published atomically. DELETE deactivates and clears status and publishedAt; PATCH on /{id} restores status=draft and isActive=true while publishedAt stays null. Categories use integer IDs; protected Unknown category is -1. Hero banners use corresponding create/update and restore conventions. Media is registered by external URL, not uploaded as binary through the CMS API; media ID/fileName/mediaType/url are returned. Public media is readable by ID.
-
-
-    Security limitation: MVP has no login. CMS management routes MUST be restricted to trusted development/network access, never exposed as unauthenticated public write routes.
-
-
-    Remaining mentor discussions are explicitly tracked via info.x-open-questions. Exact Plate document structure remains unchanged from v0.2.0.
-
-
-    Updates in v0.4.0: all resource identifiers and media references are integers; Article mainImageId is required for both Save draft and Publish; CMS article listing puts articles before pagination fields; hero banner listing uses banners (not items). CMS hero banners and media use the same limit (default 10, clamp 5–100) / pageSize convention. Categories remain unpaginated. Prior Plate content schema and lifecycle behavior are preserved.
-
-
-    Updates in v0.5.0: CMS Authors management (unpaginated) with numeric IDs, protected Unknown author id=-1, case-insensitive name uniqueness after trimming leading/trailing whitespace. Deleting an author reassigns referenced articles to Unknown atomically. Article requests and CMS responses use authorId instead of the free-text author field; public article cards and public article detail responses expose authorId and resolved authorName. No public authors endpoint; About the Author remains static in React.
-
-
-    Updates in v0.6.0 (2026-11-15): PATCH restore paths are now /api/cms/articles/{id} and /api/cms/hero-banners/{id}; request remains RestoreRequest, response returns a flat full Article or HeroBanner without an envelope. Inactive resources have status=null and publishedAt=null; restore sets status=draft, isActive=true, publishedAt=null. Publishing sets publishedAt once per activation cycle; subsequent edits/publishes preserve it. When publishing a new banner, the previously visible banner is atomically deactivated and its status and publishedAt cleared. Category.isSystem is required. VARCHAR-aligned string limits are specified via maxLength. Pagination, PlateContent, and unrelated routes remain unchanged.
-
-    "
+  title: Project Eckerdt CMS API
+  version: 0.6.6
+  description: |
+    REST API for the Eckerdt CMS and public website. Node.js and TypeScript
+    Netlify Functions use parameterized SQL with Netlify Database.
+    The operation response codes follow the mentor-approved v0.6.5 baseline.
+    CMS routes require trusted development access until authentication and
+    authorization are in place for public CMS deployment.
   x-open-questions:
-    - Backend framework is not selected; PostgreSQL is the planned database.
-    - External media provider (Firebase or another) and URL trust/access policy not selected.
-    - "Media ID generation: proposed backend-generated identifier; confirm with mentor."
-    - Media URL and format/size rules, provider validation and whether remote URL can be deleted are unresolved.
-    - Error JSON details remain provisional (ErrorDraft schema); codes limited to 200/201/400/404 where applicable.
-    - Plate editor JSON node/block structure remains intentionally open and unchanged.
-    - Whether article-slug changes should trigger frontend canonical navigation is open; redirects explicitly not required.
-    - For media still referenced by content, a rejected deletion uses 400 under agreed code set; error body is provisional.
-    - Empty public hero banner response is 200 with null banner instead of 204 to match agreed status-code set; confirm with mentor if desired.
-    - Exact implementation of Unicode case-insensitive author name uniqueness and whitespace normalization is database-specific; contract requires trimming and case-insensitive comparison.
+    - Exact Plate node shapes and nesting depend on testing the configured editor (DEC-090).
 servers:
   - url: http://localhost:8080
-    description: Example local development server; address/port to confirm
+    description: Example URL. Use the actual address printed by the local Netlify development server.
     x-design-status: proposed
 security: []
 tags:
@@ -55,32 +30,28 @@ components:
       required: true
       description: Numeric article identifier, e.g. 12 in /articles/12-my-article.
       schema:
-        type: integer
-        description: Numeric article ID used in /articles/{id}-{slug}.
+        $ref: "#/components/schemas/ResourceId"
     CategoryId:
       name: id
       in: path
       required: true
       description: Numeric category identifier; -1 denotes protected Unknown category.
       schema:
-        type: integer
-        description: Numeric category ID; -1 is the protected Unknown category.
+        $ref: "#/components/schemas/ResourceIdWithFallback"
     BannerId:
       name: id
       in: path
       required: true
       description: Hero banner ID
       schema:
-        type: integer
-        description: Numeric article ID used in /articles/{id}-{slug}.
+        $ref: "#/components/schemas/ResourceId"
     MediaId:
       name: id
       in: path
       required: true
       description: Media ID
       schema:
-        type: integer
-        description: Numeric article ID used in /articles/{id}-{slug}.
+        $ref: "#/components/schemas/ResourceId"
     Page:
       name: page
       in: query
@@ -110,23 +81,42 @@ components:
       required: true
       description: Numeric author identifier; -1 is the protected Unknown author.
       schema:
-        type: integer
+        $ref: "#/components/schemas/ResourceIdWithFallback"
   responses:
     BadRequest:
-      description: Invalid request; exact JSON error response pending mentor discussion
+      description: Invalid request. Field validation returns VALIDATION_FAILED. Malformed JSON and business rule failures use separate codes.
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/ErrorDraft"
-      x-design-status: proposed
+            $ref: "#/components/schemas/ApiError"
+          examples:
+            fieldValidation:
+              value:
+                code: VALIDATION_FAILED
+                message: Check the highlighted fields.
+                errors:
+                  - field: name
+                    code: REQUIRED
+                    message: Provide a name.
+            malformedJson:
+              value:
+                code: INVALID_JSON
+                message: Send a valid JSON request body.
     NotFound:
-      description: Resource not found; exact JSON error response pending mentor discussion
+      description: The requested resource or a referenced resource does not exist.
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/ErrorDraft"
-      x-design-status: proposed
+            $ref: "#/components/schemas/ApiError"
   schemas:
+    ResourceId:
+      type: integer
+      minimum: 1
+      maximum: 2147483647
+    ResourceIdWithFallback:
+      anyOf:
+        - $ref: "#/components/schemas/ResourceId"
+        - const: -1
     ArticleStatus:
       type: string
       enum:
@@ -135,8 +125,9 @@ components:
       minLength: 1
       maxLength: 20
     PlateContent:
-      description: Structured Plate editor JSON. Exact node types and custom blocks must be finalized from the chosen Plate configuration.
+      description: Plate document with non-whitespace text or a supported media block. Store only mediaId as the reference to library media. Resolve the URL separately. Exact node shapes and nesting are deferred under DEC-090.
       type: array
+      minItems: 1
       items:
         type: object
         additionalProperties: true
@@ -145,8 +136,8 @@ components:
       type: object
       properties:
         imageId:
-          type: integer
-          description: Numeric article ID used in /articles/{id}-{slug}.
+          $ref: "#/components/schemas/ResourceId"
+          description: ID of the image in the Media Library.
         content:
           $ref: "#/components/schemas/PlateContent"
       required:
@@ -157,7 +148,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          $ref: "#/components/schemas/ResourceId"
           description: Numeric article ID used in /articles/{id}-{slug}.
         title:
           type: string
@@ -169,14 +160,14 @@ components:
           minLength: 1
           maxLength: 255
         authorId:
-          type: integer
+          $ref: "#/components/schemas/ResourceIdWithFallback"
           description: References CMS Author ID; -1 is the protected Unknown author.
         categoryId:
-          type: integer
+          $ref: "#/components/schemas/ResourceIdWithFallback"
           description: Numeric category ID; -1 is the protected Unknown category.
         mainImageId:
-          type: integer
-          description: Numeric media ID referencing an item in the Media Library.
+          $ref: "#/components/schemas/ResourceId"
+          description: ID of the image in the Media Library.
         content:
           $ref: "#/components/schemas/PlateContent"
         preview:
@@ -224,17 +215,18 @@ components:
           maxLength: 255
         slug:
           type: string
+          pattern: '^[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*$'
           minLength: 1
           maxLength: 255
         authorId:
-          type: integer
+          $ref: "#/components/schemas/ResourceIdWithFallback"
           description: References CMS Author ID; -1 is the protected Unknown author.
         categoryId:
-          type: integer
+          $ref: "#/components/schemas/ResourceIdWithFallback"
           description: Numeric category ID; -1 is the protected Unknown category.
         mainImageId:
-          type: integer
-          description: Numeric media ID referencing an item in the Media Library.
+          $ref: "#/components/schemas/ResourceId"
+          description: ID of the image in the Media Library.
         content:
           $ref: "#/components/schemas/PlateContent"
         preview:
@@ -254,7 +246,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          $ref: "#/components/schemas/ResourceIdWithFallback"
           description: Numeric category ID; -1 is the protected Unknown category.
         name:
           type: string
@@ -262,7 +254,7 @@ components:
           maxLength: 255
         isSystem:
           type: boolean
-          description: True for protected Unknown category; proposed response field.
+          description: True for the protected Unknown category.
       required:
         - id
         - name
@@ -280,11 +272,11 @@ components:
       type: object
       properties:
         id:
-          type: integer
-          description: Numeric article ID used in /articles/{id}-{slug}.
+          $ref: "#/components/schemas/ResourceId"
+          description: Numeric hero banner ID.
         imageId:
-          type: integer
-          description: Numeric article ID used in /articles/{id}-{slug}.
+          $ref: "#/components/schemas/ResourceId"
+          description: ID of the image in the Media Library.
         content:
           $ref: "#/components/schemas/PlateContent"
         status:
@@ -318,8 +310,8 @@ components:
       type: object
       properties:
         imageId:
-          type: integer
-          description: Numeric article ID used in /articles/{id}-{slug}.
+          $ref: "#/components/schemas/ResourceId"
+          description: ID of the image in the Media Library.
         content:
           $ref: "#/components/schemas/PlateContent"
         status:
@@ -333,7 +325,7 @@ components:
       type: object
       properties:
         id:
-          type: integer
+          $ref: "#/components/schemas/ResourceId"
           description: Backend-generated numeric media identifier.
         fileName:
           type: string
@@ -375,7 +367,7 @@ components:
           minLength: 1
           maxLength: 255
         authorId:
-          type: integer
+          $ref: "#/components/schemas/ResourceIdWithFallback"
           description: Numeric ID of author referenced by the article.
         authorName:
           type: string
@@ -385,8 +377,8 @@ components:
         category:
           $ref: "#/components/schemas/Category"
         mainImageId:
-          type: integer
-          description: Numeric article ID used in /articles/{id}-{slug}.
+          $ref: "#/components/schemas/ResourceId"
+          description: ID of the image in the Media Library.
         preview:
           $ref: "#/components/schemas/ArticlePreview"
       required:
@@ -421,7 +413,7 @@ components:
         - total
         - page
         - pageSize
-      description: Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty result set returns the array as [] and total=0 with HTTP 200.
+      description: Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty or out-of-range page returns HTTP 200 with an empty array, the requested page, the effective pageSize and the actual filtered total.
     PageBanners:
       type: object
       properties:
@@ -445,7 +437,7 @@ components:
         - total
         - page
         - pageSize
-      description: Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty result set returns the array as [] and total=0 with HTTP 200. The response array is named banners.
+      description: Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty or out-of-range page returns HTTP 200 with an empty array, the requested page, the effective pageSize and the actual filtered total. The response array is named banners.
     PageMedia:
       type: object
       properties:
@@ -469,7 +461,7 @@ components:
         - total
         - page
         - pageSize
-      description: Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty result set returns the array as [] and total=0 with HTTP 200.
+      description: Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty or out-of-range page returns HTTP 200 with an empty array, the requested page, the effective pageSize and the actual filtered total.
     PagePublicArticleCards:
       type: object
       properties:
@@ -493,26 +485,43 @@ components:
         - total
         - page
         - pageSize
-      description: Homepage cards, ordered by newest published first. Pagination is applied after optional category filtering. Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty result set returns the array as [] and total=0 with HTTP 200.
-    ErrorDraft:
-      description: Placeholder error contract, NOT approved; RFC 9457 is an option.
+      description: Homepage cards, ordered by newest published first. Pagination is applied after optional category filtering. Default limit 10; minimum effective limit 5, maximum effective limit 100. An empty or out-of-range page returns HTTP 200 with an empty array, the requested page, the effective pageSize and the actual filtered total.
+    ApiError:
       type: object
       properties:
-        message:
-          type: string
         code:
           type: string
-          description: Proposed; exact error format to discuss with mentor.
+          description: Stable error identifier. Use UPPER_SNAKE_CASE with a resource prefix for business errors and shared codes for technical errors.
+        message:
+          type: string
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+              code:
+                type: string
+              message:
+                type: string
+            required:
+              - field
+              - code
+              - message
       required:
+        - code
         - message
-    ArticleEnvelope:
-      type: object
-      properties:
-        article:
-          $ref: "#/components/schemas/Article"
-      required:
-        - article
-      additionalProperties: false
+      if:
+        properties:
+          code:
+            const: VALIDATION_FAILED
+      then:
+        required:
+          - errors
+        properties:
+          errors:
+            minItems: 1
     RestoreRequest:
       type: object
       properties:
@@ -527,14 +536,6 @@ components:
         - isActive
       additionalProperties: false
       description: Restore inactive resource to active draft. Backend clears publishedAt to null; all other content fields remain unchanged.
-    HeroBannerEnvelope:
-      type: object
-      properties:
-        banner:
-          $ref: "#/components/schemas/HeroBanner"
-      required:
-        - banner
-      additionalProperties: false
     MediaInput:
       type: object
       properties:
@@ -553,6 +554,8 @@ components:
         url:
           type: string
           format: uri
+          pattern: '^[Hh][Tt][Tt][Pp][Ss]://'
+          description: Absolute HTTPS URL. Validate syntax locally without contacting the provider.
           minLength: 1
           maxLength: 2048
       required:
@@ -560,13 +563,13 @@ components:
         - mediaType
         - url
       additionalProperties: false
-      description: Media ID provisionally generated by backend; confirm with mentor. No binary upload to this endpoint.
+      description: PostgreSQL generates the media ID. Files stay with their external provider.
     Author:
       type: object
       description: An author record. Unknown has id=-1 and cannot be renamed or deleted. Names are unique case-insensitively after trimming surrounding whitespace.
       properties:
         id:
-          type: integer
+          $ref: "#/components/schemas/ResourceIdWithFallback"
         name:
           type: string
           minLength: 1
@@ -618,7 +621,7 @@ paths:
         - name: categoryId
           in: query
           schema:
-            type: integer
+            $ref: "#/components/schemas/ResourceIdWithFallback"
             description: Numeric category ID; -1 is the protected Unknown category.
         - name: fromDate
           in: query
@@ -648,14 +651,13 @@ paths:
                 $ref: "#/components/schemas/PageArticles"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
-      description: " Pagination uses optional limit (default=10, clamp to [5,100]) and 1-based page (default=1). Empty list returns HTTP 200 with an empty array."
+      description: Sort by createdAt descending by default or ascending with sort=oldest. Date filters apply to createdAt in Europe/Prague and include both calendar dates. Equal dates are valid. A reversed range returns 400. Filter before pagination.
     post:
       tags:
         - CMS Articles
       operationId: createArticle
       summary: Create article and preview together as draft or published
-      description: Complete article payload with preview and status. The backend derives Save draft vs Publish from status. Article and preview are saved/published atomically. Published articles cannot be downgraded to draft through PUT; only active articles may be edited. For a new draft, publishedAt=null; initial Publish sets publishedAt to the current timestamp.
+      description: Complete article payload with preview and status. The backend derives Save draft vs Publish from status. Article and preview are saved/published atomically. Published articles cannot be downgraded to draft through PUT; only active articles may be edited. For a new draft, publishedAt=null; initial Publish sets publishedAt to the current timestamp. Return 404 for a valid reference to a missing record and 400 for invalid IDs or incompatible media types. Image references must point to image media.
       requestBody:
         required: true
         content:
@@ -673,7 +675,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/cms/articles/{id}:
     get:
       tags:
@@ -693,13 +694,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
     put:
       tags:
         - CMS Articles
       operationId: updateArticle
       summary: Update full article and preview together
-      description: Complete article payload with preview and status. The backend derives Save draft vs Publish from status. Article and preview are saved/published atomically. Published articles cannot be downgraded to draft through PUT; only active articles may be edited. Publishing an already published active record preserves its publishedAt timestamp.
+      description: Complete article payload with preview and status. The backend derives Save draft vs Publish from status. Article and preview are saved/published atomically. Published articles cannot be downgraded to draft through PUT; only active articles may be edited. Publishing an already published active record preserves its publishedAt timestamp. Return 404 for a valid reference to a missing record and 400 for invalid IDs or incompatible media types. Image references must point to image media.
       parameters:
         - $ref: "#/components/parameters/ArticleId"
       requestBody:
@@ -710,7 +710,7 @@ paths:
               $ref: "#/components/schemas/ArticleInput"
       responses:
         "200":
-          description: Article and preview saved together; backend sets generated fields on creation.
+          description: Article and preview updated together.
           content:
             application/json:
               schema:
@@ -719,13 +719,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
     patch:
       tags:
         - CMS Articles
       operationId: restoreArticle
       summary: Reactivate article as draft
-      description: Sets isActive=true and status=draft for entire article+preview publication unit. Article must be active before editing. Response is the complete flat resource, not wrapped. publishedAt is null on restoration.
+      description: Restore an inactive item as an active draft with publishedAt set to null. For an active draft return the unchanged resource with 200. For a published item return 400 without changes.
       parameters:
         - $ref: "#/components/parameters/ArticleId"
       responses:
@@ -739,7 +738,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
       requestBody:
         required: true
         content:
@@ -751,7 +749,7 @@ paths:
         - CMS Articles
       operationId: deactivateArticle
       summary: Soft-delete article and hide its preview
-      description: Retains article and preview data. Public endpoints never expose inactive articles. Deactivation sets isActive=false, status=null, publishedAt=null.
+      description: Set isActive to false and clear status and publishedAt while retaining the content. Repeating the request on an inactive item returns 200 with success true and leaves all fields unchanged.
       parameters:
         - $ref: "#/components/parameters/ArticleId"
       responses:
@@ -771,13 +769,13 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/cms/categories:
     get:
       tags:
         - CMS Categories
       operationId: listCategories
       summary: List categories including Unknown
+      description: Order regular records alphabetically by name and place Unknown last.
       responses:
         "200":
           description: Categories
@@ -789,12 +787,12 @@ paths:
                   $ref: "#/components/schemas/Category"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
     post:
       tags:
         - CMS Categories
       operationId: createCategory
       summary: Create category (no slug)
+      description: Validate the submitted name length before trimming. Save the trimmed name and preserve accents. Reject blank names and duplicates ignoring case.
       requestBody:
         required: true
         content:
@@ -812,14 +810,13 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/cms/categories/{id}:
     put:
       tags:
         - CMS Categories
       operationId: updateCategory
       summary: Rename category
-      description: Protected Unknown category cannot be renamed.
+      description: Validate the submitted name length before trimming. Save the trimmed name and preserve accents. Reject blank names and duplicates ignoring case. The protected Unknown record cannot be renamed.
       parameters:
         - $ref: "#/components/parameters/CategoryId"
       requestBody:
@@ -839,13 +836,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
     delete:
       tags:
         - CMS Categories
       operationId: deleteCategory
       summary: Delete category and reassign its articles to Unknown
-      description: Unknown category cannot be deleted. Reassignment and deletion should be one atomic operation.
+      description: The protected Unknown category cannot be deleted. In one transaction, reassign all its articles to Unknown, update their updatedAt timestamps and delete the category.
       parameters:
         - $ref: "#/components/parameters/CategoryId"
       responses:
@@ -865,13 +861,13 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/cms/authors:
     get:
       tags:
         - CMS Authors
       operationId: listAuthors
       summary: List authors including protected Unknown (no pagination)
+      description: Order regular records alphabetically by name and place Unknown last.
       responses:
         "200":
           description: Unpaginated author list
@@ -883,7 +879,6 @@ paths:
                   $ref: "#/components/schemas/Author"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
     post:
       tags:
         - CMS Authors
@@ -904,15 +899,14 @@ paths:
                 $ref: "#/components/schemas/Author"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
-      description: Trim surrounding whitespace and enforce case-insensitive uniqueness; duplicate or blank name is a validation error (400).
+      description: Validate the submitted name length before trimming. Save the trimmed name and preserve accents. Reject blank names and duplicates ignoring case.
   /api/cms/authors/{id}:
     put:
       tags:
         - CMS Authors
       operationId: updateAuthor
       summary: Rename author
-      description: Protected Unknown author (id=-1) cannot be renamed. Trim surrounding whitespace and enforce case-insensitive uniqueness; invalid/duplicate names return 400.
+      description: Validate the submitted name length before trimming. Save the trimmed name and preserve accents. Reject blank names and duplicates ignoring case. The protected Unknown record cannot be renamed.
       parameters:
         - $ref: "#/components/parameters/AuthorId"
       requestBody:
@@ -932,13 +926,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
     delete:
       tags:
         - CMS Authors
       operationId: deleteAuthor
       summary: Delete author and reassign their articles to Unknown
-      description: Protected Unknown author (id=-1) cannot be deleted. Reassign all articles referencing the deleted author to authorId=-1 and delete the author in one atomic database operation.
+      description: The protected Unknown author cannot be deleted. In one transaction, reassign all its articles to Unknown, update their updatedAt timestamps and delete the author.
       parameters:
         - $ref: "#/components/parameters/AuthorId"
       responses:
@@ -958,7 +951,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/cms/hero-banners:
     get:
       tags:
@@ -995,14 +987,13 @@ paths:
                 $ref: "#/components/schemas/PageBanners"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
-      description: " Pagination uses optional limit (default=10, clamp to [5,100]) and 1-based page (default=1). Empty list returns HTTP 200 with an empty array."
+      description: Order active and inactive views by createdAt descending. Date filters apply to createdAt in Europe/Prague and include both calendar dates. Equal dates are valid. A reversed range returns 400. Filter before pagination.
     post:
       tags:
         - CMS Hero Banners
       operationId: createBanner
       summary: Create new banner as draft or publish immediately
-      description: The banner status indicates Save draft or Publish. Published active banners can be updated only by Publish. Publishing a new banner atomically deactivates the old displayed banner. For a new draft, publishedAt=null; initial Publish sets publishedAt to the current timestamp. The replaced published banner becomes isActive=false, status=null, publishedAt=null within the same transaction.
+      description: The banner status indicates Save draft or Publish. Published active banners can be updated only by Publish. Publishing a new banner atomically deactivates the old displayed banner. For a new draft, publishedAt=null; initial Publish sets publishedAt to the current timestamp. The replaced published banner becomes isActive=false, status=null, publishedAt=null within the same transaction. Return 404 for a valid reference to a missing record and 400 for invalid IDs or incompatible media types. Image references must point to image media. Serialize competing publication requests, including when there is no visible banner. The last successful publication is visible.
       requestBody:
         required: true
         content:
@@ -1020,7 +1011,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/cms/hero-banners/{id}:
     get:
       tags:
@@ -1040,13 +1030,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
     put:
       tags:
         - CMS Hero Banners
       operationId: updateBanner
       summary: Update banner as draft or publish
-      description: The banner status indicates Save draft or Publish. Published active banners can be updated only by Publish. Publishing a new banner atomically deactivates the old displayed banner. Publishing an already published active record preserves its publishedAt timestamp. If another banner was visible, it is atomically deactivated with status=null and publishedAt=null.
+      description: The banner status indicates Save draft or Publish. Published active banners can be updated only by Publish. Publishing a new banner atomically deactivates the old displayed banner. Publishing an already published active record preserves its publishedAt timestamp. If another banner was visible, it is atomically deactivated with status=null and publishedAt=null. Return 404 for a valid reference to a missing record and 400 for invalid IDs or incompatible media types. Image references must point to image media. Serialize competing publication requests, including when there is no visible banner. The last successful publication is visible.
       parameters:
         - $ref: "#/components/parameters/BannerId"
       requestBody:
@@ -1066,13 +1055,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
     patch:
       tags:
         - CMS Hero Banners
       operationId: restoreBanner
       summary: Reactivate hero banner as draft
-      description: Sets isActive=true and status=draft; does not appear publicly until Publish. Response is the complete flat resource, not wrapped. publishedAt is null on restoration.
+      description: Restore an inactive item as an active draft with publishedAt set to null. For an active draft return the unchanged resource with 200. For a published item return 400 without changes.
       parameters:
         - $ref: "#/components/parameters/BannerId"
       responses:
@@ -1086,7 +1074,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
       requestBody:
         required: true
         content:
@@ -1117,8 +1104,7 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
-      description: Deactivation sets isActive=false, status=null, publishedAt=null.
+      description: Set isActive to false and clear status and publishedAt while retaining the content. Repeating the request on an inactive item returns 200 with success true and leaves all fields unchanged.
   /api/cms/media:
     get:
       tags:
@@ -1145,14 +1131,13 @@ paths:
                 $ref: "#/components/schemas/PageMedia"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
-      description: " Pagination uses optional limit (default=10, clamp to [5,100]) and 1-based page (default=1). Empty list returns HTTP 200 with an empty array."
+      description: Order by ID descending and apply the optional media type filter before pagination.
     post:
       tags:
         - CMS Media
       operationId: createMedia
       summary: Register media by externally hosted URL
-      description: User enters an already-hosted media URL and metadata in Add New Media. Backend stores its reference/metadata, not binary media. File provider is chosen separately.
+      description: Register a file hosted by any provider. Accept an absolute HTTPS URL and the administrator-selected media type. Validate URL syntax without fetching the file.
       requestBody:
         required: true
         content:
@@ -1168,7 +1153,6 @@ paths:
                 $ref: "#/components/schemas/Media"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
   /api/cms/media/{id}:
     get:
       tags:
@@ -1188,13 +1172,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
     delete:
       tags:
         - CMS Media
       operationId: deleteMedia
       summary: Delete unreferenced media
-      description: Must reject deletion if media is referenced by any content, including drafts and inactive content, pending precise reference policy. Storage deletion semantics to discuss.
+      description: Return 400 if any article, preview or hero banner uses this media, including drafts and inactive records. Check direct image references and mediaId values in Plate content. Coordinate checks with concurrent content writes. Deletion removes the library record and leaves the external file in place.
       parameters:
         - $ref: "#/components/parameters/MediaId"
       responses:
@@ -1214,7 +1197,6 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/public/articles:
     get:
       tags:
@@ -1228,7 +1210,7 @@ paths:
         - name: categoryId
           in: query
           schema:
-            type: integer
+            $ref: "#/components/schemas/ResourceIdWithFallback"
             description: Numeric category ID; -1 is the protected Unknown category.
           description: Optional category filter. Omit entirely to show all categories on the homepage.
       responses:
@@ -1240,14 +1222,13 @@ paths:
                 $ref: "#/components/schemas/PagePublicArticleCards"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
   /api/public/articles/{id}:
     get:
       tags:
         - Public Content
       operationId: getPublicArticle
       summary: Get an active published article by stable ID
-      description: The public React Router URL is `/articles/{id}-{slug}` (e.g., `/articles/12-my-article`). React extracts the ID and requests `/api/public/articles/{id}`. Returns 404 for draft, inactive, or missing articles. The returned article includes its full content and main image reference. Article slug changes do not create server redirects. Handling outdated slugs in the React URL is intentionally left for mentor review.
+      description: React extracts the ID from /articles/{id}-{slug} and requests /api/public/articles/{id}. After a successful fetch, React replaces an outdated slug in browser history without reloading. The response includes the full article content and main image reference. Draft, inactive and missing articles return 404.
       parameters:
         - $ref: "#/components/parameters/ArticleId"
       responses:
@@ -1259,7 +1240,6 @@ paths:
                 $ref: "#/components/schemas/PublicArticleDetail"
         "404":
           $ref: "#/components/responses/NotFound"
-      x-design-status: proposed
   /api/public/categories:
     get:
       tags:
@@ -1277,8 +1257,7 @@ paths:
                   $ref: "#/components/schemas/Category"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
-      description: Read-only category labels/IDs for homepage category filter navigation. The About the Author page is static React content.
+      description: Return only categories with at least one active published article. Include Unknown if it meets the same rule.
   /api/public/hero-banner:
     get:
       tags:
@@ -1297,14 +1276,13 @@ paths:
                   - type: "null"
         "400":
           $ref: "#/components/responses/BadRequest"
-      x-design-status: proposed
   /api/public/media/{id}:
     get:
       tags:
         - Public Content
       operationId: getPublicMedia
       summary: Get public media URL and metadata by ID
-      description: Return JSON metadata including the URL of the external provider; do not stream binary file content. Missing or inaccessible media yields 404.
+      description: Return metadata and the external URL for every registered media item, including unused and draft-only media. Missing records return 404.
       parameters:
         - $ref: "#/components/parameters/MediaId"
       responses:

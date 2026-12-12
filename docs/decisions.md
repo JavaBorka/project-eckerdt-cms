@@ -575,7 +575,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** React can branch on a stable identifier while users receive a readable explanation.
 
-**Consequences:** The category handler returns only `message`. The provisional `ErrorDraft` still makes `code` optional.
+**Consequences:** OpenAPI v0.6.6 requires both fields in `ApiError`. The category handler still returns only `message`.
 
 **Source:** Q-001, REC-068, [API] `ErrorDraft`, [Handler] error responses
 
@@ -619,7 +619,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** React can show all input problems in one pass.
 
-**Consequences:** Keep malformed JSON separate from field validation. The error schema and category responses need alignment.
+**Consequences:** OpenAPI v0.6.6 defines the error shape and distinguishes malformed JSON from field validation. The category handler still needs to return all field validation errors together.
 
 **Source:** Q-004, [API] `ErrorDraft`, [Guidance] § 4
 
@@ -1347,7 +1347,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Editors can choose providers while using encrypted transport.
 
-**Consequences:** The current URI format and SQL length limit do not enforce HTTPS. Editors must choose reliable sources.
+**Consequences:** OpenAPI v0.6.6 constrains the URL scheme to HTTPS. The backend must check full URL syntax when registering media. Editors must choose reliable sources.
 
 **Source:** Q-021, REC-016, [API] `MediaInput.url`, [Migration] `media.url`
 
@@ -2439,13 +2439,10 @@ These observations distinguish approved behavior from the reviewed repository. T
 
 | Area | Evidence and impact | Relevant decisions |
 |---|---|---|
-| Backend architecture | [Overview], [Schema], [Hosting] and [API] still describe some backend choices as pending. [README] and the category function reflect the selected Netlify Functions and direct SQL approach. | [DEC-005](#dec-005), [DEC-006](#dec-006) |
-| Contract maturity | [API] marks all 24 CMS operations and four public operations proposed. The remaining public media operation is unmarked. `ErrorDraft` is provisional. Unused envelope schemas, article-ID descriptions on some media and banner IDs, the proposed wording on required `Category.isSystem` and a proposed local server address require care. | [DEC-003](#dec-003), [DEC-019](#dec-019), [DEC-027](#dec-027), [DEC-035](#dec-035), [DEC-042](#dec-042) |
-| API responses | [Handler] emits message-only errors, `405` with `Allow` and a generic `500`. The contract still lacks the approved validation array. Some documented responses also lack a described use, such as `404` on category creation. Public article detail has no documented `400` for malformed IDs. Review these gaps before changing affected behavior. | [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-022](#dec-022), [DEC-024](#dec-024) |
+| API responses | [Handler] emits message-only errors, `405` with `Allow` and a generic `500`. [API] v0.6.6 documents `ApiError` and field validation with `VALIDATION_FAILED`. It preserves the approved response codes per operation. Category creation still lists `404` without a documented trigger, and public article detail still lacks a documented `400` for malformed IDs. Resolve those two cases before changing their response codes. | [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-022](#dec-022), [DEC-024](#dec-024) |
 | Categories | GET sorts by name alone. POST and PUT trim before checking length. Item validation allows zero, other negatives and some values outside PostgreSQL range. DELETE updates `category_id` without `updated_at`. The handler also treats a broad set of uniqueness conflicts as duplicate names. | [DEC-013](#dec-013), [DEC-014](#dec-014), [DEC-024](#dec-024), [DEC-039](#dec-039), [DEC-064](#dec-064) |
-| API validation | The schemas do not yet express all approved ID bounds, slug syntax, HTTPS restrictions, image-type checks or nonempty editor content. SQL alone cannot validate Plate nodes. | [DEC-024](#dec-024), [DEC-052](#dec-052), [DEC-054](#dec-054), [DEC-057](#dec-057), [DEC-059](#dec-059), [DEC-090](#dec-090) |
-| Lists and state changes | The contract leaves details of timestamps, date filters, page overflow, ordering, retries and competing publication requests implicit. The banner index enforces uniqueness without serializing every publication. | [DEC-030](#dec-030), [DEC-031](#dec-031), [DEC-032](#dec-032), [DEC-033](#dec-033), [DEC-034](#dec-034), [DEC-047](#dec-047), [DEC-048](#dec-048), [DEC-051](#dec-051), [DEC-065](#dec-065), [DEC-066](#dec-066), [DEC-067](#dec-067) |
-| Public reads and storage | Clarifications resolve older questions about media IDs, URL trust, external deletion, public visibility, category filtering and browser navigation. Registered URLs may be public even when content is private. | [DEC-011](#dec-011), [DEC-053](#dec-053), [DEC-055](#dec-055), [DEC-063](#dec-063), [DEC-071](#dec-071), [DEC-073](#dec-073), [DEC-078](#dec-078) |
+| Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
+| Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
 | Coverage and access | Four category operations exist. The remaining 20 CMS operations, five public operations, application interfaces and access controls are absent. Deployment protections are unverified. Review raw error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
 | Development tooling | No configured test suite or backend lint and type-check coverage was found. New npm scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
 
