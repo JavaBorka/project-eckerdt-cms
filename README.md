@@ -65,11 +65,11 @@ To exercise the category API, run Netlify Functions separately with a developmen
 
 | Command | Current scope |
 |---|---|
-| `npm run lint` | Run ESLint on the configured TypeScript and React files |
-| `npm run build` | Type-check the frontend and Vite configuration, then build the frontend |
+| `npm run lint` | Run ESLint on the frontend, Vite configuration and Netlify Functions |
+| `npm run build` | Type-check the frontend, Vite configuration and Netlify Functions, then build the frontend |
 | `npm run preview` | Serve the built frontend locally |
 
-The current lint and build commands exclude `.mts` functions. No automated test suite is configured. The [testing plan](docs/decisions.md#testing-and-development) calls for automated tests alongside each new endpoint, manual Postman checks and TypeScript and ESLint coverage for functions.
+Automated endpoint tests and manual Postman checks are the next pieces of the [testing plan](docs/decisions.md#testing-and-development). Lint and build provide static checks. Endpoint tests exercise HTTP responses and database behavior.
 
 ## Repository structure
 

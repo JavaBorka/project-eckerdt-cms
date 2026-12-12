@@ -99,12 +99,12 @@ Follow these phases for each independently understandable, reviewable and testab
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run dev`     | Vite frontend development server. Does not start Netlify Functions.                                                                                             |
 | `npm run preview` | Preview the built frontend.                                                                                                                                     |
-| `npm run lint`    | `eslint .` with TypeScript rules for `.ts` and `.tsx` in `eslint.config.js`. The `.mts` handler is outside that configuration.                                  |
-| `npm run build`   | `tsc -b && vite build`. The projects in `tsconfig.json` cover `src` via `tsconfig.app.json` and `vite.config.ts` via `tsconfig.node.json`. They omit functions. |
+| `npm run lint`    | `eslint .` covers the frontend, Vite configuration and Netlify Functions. Functions use Node globals and the recommended TypeScript rules.                      |
+| `npm run build`   | `tsc -b && vite build` type-checks `src` through `tsconfig.app.json` and Vite configuration and Netlify Functions through `tsconfig.node.json`, then builds the frontend. |
 
 There is no configured test suite, formatter, active project hook or tracked CI workflow. Report coverage gaps, especially for backend work. Never infer endpoint correctness from a frontend build.
 
-**Accepted, pending implementation** — Add automated tests alongside each new backend endpoint and retain Postman scenarios (DEC-085). Extend TypeScript and ESLint coverage to Netlify Functions (DEC-086). Include any required tooling, dependency or configuration changes in a separately approved plan.
+**Accepted, pending implementation** — Add automated tests alongside each new backend endpoint and retain Postman scenarios (DEC-085). Include any required tooling, dependency or configuration changes in a separately approved plan.
 
 **Proposals only** — Adding `typecheck` and `check` scripts, staged checks in a native pre-commit hook and full validation in CI or pre-push still require approval.
 

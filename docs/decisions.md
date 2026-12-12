@@ -113,7 +113,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-083](#dec-083) | Require invitations for administrator access | Security | Accepted | Not implemented |
 | [DEC-084](#dec-084) | Keep credentials and sensitive diagnostics server-side | Security | Accepted | Partially implemented |
 | [DEC-085](#dec-085) | Add automated endpoint tests incrementally and retain Postman | Development | Accepted | Not implemented |
-| [DEC-086](#dec-086) | Extend TypeScript and ESLint checks to functions | Development | Accepted | Not implemented |
+| [DEC-086](#dec-086) | Extend TypeScript and ESLint checks to functions | Development | Accepted | Implemented |
 | [DEC-087](#dec-087) | Review focused changes and preserve developer ownership | Development | Accepted | Not applicable |
 | [DEC-088](#dec-088) | Consider React Hook Form for CMS forms | Frontend | Proposed | Not implemented |
 | [DEC-089](#dec-089) | Consider Zod for frontend validation | Frontend | Proposed | Not implemented |
@@ -2059,15 +2059,15 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Implemented
 
-**Context:** The current checks omit the backend’s `.mts` files.
+**Context:** The original checks omitted the backend’s `.mts` files.
 
 **Decision:** Include Netlify Functions in both TypeScript validation and ESLint coverage.
 
 **Rationale:** Detect backend mistakes before deployment.
 
-**Consequences:** The current TypeScript projects cover `src` and Vite configuration. ESLint targets `.ts` and `.tsx`. New scripts, hooks and CI remain proposals.
+**Consequences:** `npm run build` type-checks Netlify Functions through [Node TS]. `npm run lint` applies the Node configuration in [ESLint] to function files. Both commands passed with `categories.mts` included. New scripts, hooks and CI remain proposals.
 
 **Source:** Q-047, [TypeScript], [App TS], [Node TS], [ESLint], [Package], [Guidance] § 5
 
@@ -2444,7 +2444,7 @@ These observations distinguish approved behavior from the reviewed repository. T
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
 | Coverage and access | Four category operations exist. The remaining 20 CMS operations, five public operations, application interfaces and access controls are absent. Deployment protections are unverified. Review raw error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
-| Development tooling | No configured test suite or backend lint and type-check coverage was found. New npm scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
+| Development tooling | The backend has lint and type-check coverage. The project still needs automated endpoint tests. New npm scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
 
 [Guidance]: ../AGENTS.md
 [README]: ../README.md
