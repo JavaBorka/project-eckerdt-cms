@@ -62,4 +62,4 @@ flowchart TB
 - Publication history is not preserved after deactivation.
 - Media `url` is `VARCHAR(2048)`, and OpenAPI matches via `maxLength: 2048`.
 - Media references inside Plate JSON require backend validation.
-- Keep SQL under `src/docs/sql` for documentation; deploy Netlify Database schema through committed migrations as described in `netlify-database.md`.
+- Keep SQL under `docs/sql` for documentation; deploy Netlify Database schema through committed migrations as described in `netlify-database.md`.
