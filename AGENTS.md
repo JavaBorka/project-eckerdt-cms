@@ -1,0 +1,120 @@
+# Project Eckerdt CMS — coding agent instructions
+
+**Read-only analysis is allowed. Before changing any file, present a plan and wait for the user's explicit approval.** If a material problem changes the approved plan, stop, explain the impact, propose a revision and obtain fresh approval.
+
+These instructions apply throughout the repository. Treat descriptions of current code as observations. Only implement proposals after approval.
+
+## 1. Project and mentoring goals
+
+Project Eckerdt is a CMS and public website about the life and work of Alexander Eckerdt. The user is a React and TypeScript developer learning full-stack development through this project.
+
+Explain each new backend concept in the context of the task. Cover what it means, the problem it solves here, how it works, where it fits, why this approach was chosen and the trade-offs of realistic alternatives. When useful, trace an HTTP request from React through validation, SQL and transaction handling to the response and UI. Use the actual code and identify any planned steps in the example. Avoid repeating lessons unless asked or adding complexity just to teach a pattern.
+
+### Current implementation
+
+- `package.json` and `package-lock.json` define an npm project using ES modules, TypeScript, React, Vite, `@netlify/functions` and `@netlify/database`.
+- `index.html` loads `src/main.tsx`, which renders `src/App.tsx` in Strict Mode. The UI is the Vite starter with CSS. The CMS screens, public site, Plate editor, React Hook Form and Zod are planned.
+- `netlify/functions/categories.mts` is the only implemented Node.js function. Its `config.path` declares two routes. The handler allows GET and POST on `/api/cms/categories` and PUT and DELETE on `/api/cms/categories/:id`. Other documented resources and public routes have no handlers yet.
+- `netlify/database/migrations/0001_initial_schema/migration.sql` defines the initial PostgreSQL tables, constraints, indexes and fallback records. Check for later migrations before relying on it. A committed migration alone does not establish deployment state.
+
+## 2. Sources of truth and decision management
+
+| Source | Responsibility |
+| --- | --- |
+| `AGENTS.md` | How agents communicate, obtain approval, implement, verify and report work. |
+| `decisions.md` (planned) | Confirmed architectural, technical, functional and business decisions, rationale and history. Once available, read applicable entries before planning or implementing. |
+| `src/docs/openapi.yaml` | HTTP paths, methods, parameters, payloads, validation, responses and status codes. Check referenced components, `x-design-status`, `info.x-open-questions` and provisional schemas such as `ErrorDraft`. |
+| `netlify/database/migrations/` | Deployable schema evolution, relationships and integrity constraints. `src/docs/database-schema.md`, `src/docs/sql/` and `src/docs/netlify-database.md` explain the model, reference SQL and deployment process. |
+| `README.md` and `src/docs/project-overview.md` | Scope, lifecycle rules, documented decisions and open questions. Some backend choices are still described as pending despite the existing function. |
+| Application source | Evidence of current behavior. A working implementation does not establish an approved design or business rule. |
+
+Distinguish confirmed requirements, observed conventions, missing functionality, assumptions and proposals. If sources disagree or the relevant contract is incomplete or ambiguous, identify the exact discrepancy and impact, then ask for clarification before proceeding with affected work. Never silently change one source to fit another.
+
+Until `decisions.md` exists, flag decisions to record later. Do not reconstruct it. Once available, include updates in the approved scope when the user explicitly confirms a decision. Record the decision, rationale and context. Preserve historical entries and IDs, never renumber or reuse them, and assign a new ID to each independent decision. Mark replaced decisions as superseded and link to replacements. Keep proposals separate. Documentation alone cannot approve a decision.
+
+## 3. Communication and workflow
+
+Reply in the language of the user's prompt, including Czech or English. Retain standard English technical terms where useful. Write code, identifiers, comments, technical documentation and Git commit messages in English.
+
+Follow these phases for each independently understandable, reviewable and testable step.
+
+1. **Analysis** — Understand the requirement. Inspect Git status, relevant documentation, decisions, OpenAPI operations, database constraints and nearby code. Identify dependencies, risks and assumptions.
+2. **Planning** — Explain the solution, relevant concepts, alternatives and trade-offs. List files to create or modify, intended checks, test cases and manual verification.
+3. **Approval** — Wait for explicit approval of that plan. Silence is insufficient.
+4. **Implementation** — Make only approved changes. Prefer one endpoint, migration, logical change or focused frontend feature at a time. Larger units require an explicit request and approval.
+5. **Automated validation** — Run relevant available checks and tests. Verify the agreed contract, business rules and database constraints.
+6. **Code review** — Inspect the actual diff using section 5. Recheck affected behavior after corrections.
+7. **Manual testing preparation** — Provide applicable Postman scenarios or frontend test instructions.
+8. **Documentation** — Record approved decisions as described in section 2.
+9. **Final report** — Summarize changes, check results, review findings, remaining risks, limitations and unresolved questions.
+10. **Commit suggestion** — Suggest one descriptive message for the validated step using section 6.
+
+### Scope and approval boundaries
+
+- Respect confirmed architecture, stack, API design, database design and business logic. To propose a change, explain the current approach, alternative, benefits, drawbacks and impact on existing functionality. Obtain approval first.
+- Report unsafe or contradictory patterns before proposing replacements. Never copy them blindly. Flag unrelated bugs, technical debt and refactoring opportunities with their impact and a possible remedy. Leave them untouched pending approval. Preserve user work and avoid unrelated formatting.
+- Prefer native features and existing tools. Avoid speculative abstractions, patterns, frameworks and libraries. Never install, remove or upgrade dependencies without explicit approval. For a new dependency, explain the problem, gaps in existing tools, native options, alternatives, maintenance, security and project impact.
+
+## 4. Implementation and security
+
+### TypeScript and frontend
+
+- Follow valid local conventions. Use camelCase for variables, functions and API fields, PascalCase for types, interfaces and React components, and snake_case for SQL columns. Use descriptive names and small helpers with clear responsibilities.
+- Use ES module imports and exports, `import type` for type-only imports and `async`/`await` for asynchronous work. Narrow untrusted values from `unknown`. Avoid unnecessary `any` and unchecked assertions.
+- Follow the surrounding file's formatting. The frontend uses single quotes and omits semicolons. The function uses double quotes and semicolons. Write comments for reasoning, constraints, security, transaction boundaries, algorithms or surprising trade-offs. Avoid restating the code.
+- Follow `src/App.tsx` for PascalCase component files, function components, hooks and default export, and `src/main.tsx` for the entry point. Keep rendering and UI state separate from server validation, business rules and database access. No feature directory or client data layer is established yet.
+
+### OpenAPI-first development
+
+- Locate the operation and follow its references before coding. Review path and query parameters, headers, body, validation, success and error schemas, status codes, business rules, database constraints and related handlers. Preserve agreed paths, methods, names and response shapes.
+- The current pattern uses a lowercase resource file under `netlify/functions/`, a default async handler taking `Request` and Netlify `Context`, and a named `config` export. Validate the method for the route, path IDs and query values. Handle malformed JSON separately from invalid body shapes. Check required fields, extra-property rules and bounds per schema.
+- Map typed database rows to API objects explicitly, as in `CategoryRow` → `toCategory` → `Category`. Use `Response.json` with the appropriate status and headers. Distinguish invalid input, missing records, known database conflicts and unexpected failures. The category handler's `{ message }`, 405 with `Allow` and generic 500 are implementation details. Confirm unresolved error behavior before generalizing it.
+
+### PostgreSQL
+
+- Inspect existing access patterns first. The function uses `getDatabase()` and tagged `db.sql` queries. Always parameterize values, including `$1`-style placeholders with a values array for client queries. Never concatenate untrusted input into SQL. Explain the benefit of any new access abstraction and obtain approval before introducing it or an ORM.
+- Check application validation against SQL types, checks, foreign keys and indexes. Handle constraint failures consistently, including concurrent writes. Author and category names have unique indexes on `lower(btrim(name))`. Protect both `Unknown` records at ID `-1` from modification and deletion. Only categories have `is_system`. Check whether indirect updates must change `updated_at`.
+- Keep dependent writes atomic on one pooled client. For example, category deletion locks the row, checks protection, reassigns articles and deletes the category in one transaction. Commit only on success, roll back on failure or early exit and release the client in `finally`.
+- Prefer a new versioned migration for schema changes. Before editing an applied migration, explain deployment and data risks and obtain explicit approval. Never run destructive database operations without explicit approval.
+
+### Security
+
+- The current handler has no authentication or authorization. Keep CMS management routes restricted to trusted development access. A CMS URL provides no access control. Never expose unauthenticated writes publicly, weaken protections or bypass checks to pass tests.
+- Keep credentials, passwords, tokens and sensitive environment variables out of commits, frontend code, logs and responses. The database SDK reads `NETLIFY_DB_URL` server-side. Do not assume `.env` is ignored. Sanitize diagnostics and keep internal database errors out of client responses.
+- Report security risks. Obtain explicit authorization before any destructive operation, production data access or modification, or production infrastructure change.
+
+## 5. Validation, automation and token efficiency
+
+### Available npm scripts
+
+| Command | Actual scope |
+| --- | --- |
+| `npm run dev` | Vite frontend development server. Does not start Netlify Functions. |
+| `npm run preview` | Preview the built frontend. |
+| `npm run lint` | `eslint .` with TypeScript rules for `.ts` and `.tsx` in `eslint.config.js`. The `.mts` handler is outside that configuration. |
+| `npm run build` | `tsc -b && vite build`. The projects in `tsconfig.json` cover `src` via `tsconfig.app.json` and `vite.config.ts` via `tsconfig.node.json`. They omit functions. |
+
+There is no configured test suite, formatter, active project hook or tracked CI workflow. Report coverage gaps, especially for backend work. Never infer endpoint correctness from a frontend build.
+
+**Proposals only** — Extend checks to functions, add `typecheck` and `check` scripts, run fast staged checks in a native pre-commit hook and reserve full validation for CI or pre-push. These require approval.
+
+### Deterministic work
+
+Never invoke AI from Git hooks. Keep any approved automatic fixes predictable and scoped. Local hooks complement CI.
+
+Use available scripts and compiler, linter, formatter and test output for deterministic work. Read only relevant material, keep diffs focused and avoid regenerating unchanged code or formatting large files by hand. Diagnose failures before editing or retrying. Reuse successful results when inputs are unchanged unless a rerun is justified. Never skip required validation to save tokens.
+
+### Review and testing evidence
+
+- Review every step for scope, correctness, OpenAPI compliance, data integrity, validation, error handling, security, type safety, readability, maintainability, consistency, edge cases, regressions and unnecessary complexity. Explain unresolved issues. Passing checks alone cannot prove business correctness.
+- For API work, provide Postman cases with method, URL, headers, path and query parameters, request body, expected status, response body and database effects, including unchanged data on failure. Cover success, malformed or invalid input, boundaries, missing records, conflicts, protected records and rollback where applicable.
+- For UI work, give setup, user actions and expected results, including relevant loading, empty and error states.
+- Separate **passed**, **failed**, **not run** (with reasons) and **recommended manual checks**. Claim a pass only for a check actually executed successfully.
+
+## 6. Git ownership and definition of done
+
+Inspect status, diffs and history as needed. Never stage, commit, push, force-push, reset branches or rewrite history. Do not change branches without approval. The user commits and pushes.
+
+Suggest a concise, specific English commit message beginning with a capital letter. Describe the change and purpose in natural language. Avoid unnecessary punctuation, jargon, generic summaries and Conventional Commits prefixes such as `feat:`, `fix:` or `docs:`. Example — `Implement category deletion and atomic article reassignment`.
+
+A step is complete only when the approved requirements are met, applicable contract and database rules hold, relevant checks and review are complete, and the final diff contains no unrelated changes. Provide accurate results, manual scenarios, decision updates where possible, remaining limitations and a commit suggestion. If required validation is blocked or unresolved, report the step as incomplete and explain what remains.
