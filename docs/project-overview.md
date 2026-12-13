@@ -14,7 +14,7 @@ This overview describes the [approved design](decisions.md#decision-index). The 
 
 ### API contract
 
-Design each operation in [OpenAPI](openapi.yaml) before implementation. Validate the request before database lookups. The [approved error format](decisions.md#dec-020) requires `code` and `message`. Return field errors together in a `400` response with code `VALIDATION_FAILED` and an [`errors` array](decisions.md#dec-022). The provisional `ErrorDraft` schema and current category responses still need alignment.
+Design each operation in [OpenAPI](openapi.yaml) before implementation. Validate the request before database lookups. The `ApiError` schema requires `code` and `message`. Return field errors together in a `400` response with code `VALIDATION_FAILED` and an [`errors` array](decisions.md#dec-022). The [known discrepancies](decisions.md#known-implementation-discrepancies) track remaining category validation and status-code gaps.
 
 [Paginated lists](decisions.md#dec-028) accept `page` and `limit` and return a named resource array with top-level `total`, `page` and `pageSize`. Pages start at 1. The default limit is 10, with integer limits clamped to 5–100. Authors and categories are unpaginated.
 

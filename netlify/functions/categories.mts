@@ -15,6 +15,28 @@ interface Category {
   isSystem: boolean;
 }
 
+interface FieldError {
+  field: "body" | "id" | "name";
+  code: string;
+  message: string;
+}
+
+function errorResponse(
+  status: 400 | 404 | 405 | 500,
+  code: string,
+  message: string,
+  headers?: Record<string, string>,
+) {
+  return Response.json({ code, message }, { status, headers });
+}
+
+function validationError(error: FieldError) {
+  return Response.json(
+    { code: "VALIDATION_FAILED", message: "Check the request fields.", errors: [error] },
+    { status: 400 },
+  );
+}
+
 function toCategory(row: CategoryRow): Category {
   return {
     id: row.id,
@@ -23,18 +45,26 @@ function toCategory(row: CategoryRow): Category {
   };
 }
 
-function readCategoryName(body: unknown): string | null {
+function readCategoryName(body: unknown): { name: string } | { error: FieldError } {
   if (typeof body !== "object" || body === null || Array.isArray(body)) {
-    return null;
+    return { error: { field: "body", code: "INVALID_TYPE", message: "Send a JSON object." } };
   }
 
-  const input = body as Record<string, unknown>;
-  if (typeof input.name !== "string") {
-    return null;
+  if (!("name" in body)) {
+    return { error: { field: "name", code: "REQUIRED", message: "Provide a category name." } };
+  }
+  if (typeof body.name !== "string") {
+    return { error: { field: "name", code: "INVALID_TYPE", message: "Use a string for the category name." } };
   }
 
-  const name = input.name.trim();
-  return name.length >= 1 && name.length <= 255 ? name : null;
+  const name = body.name.trim();
+  if (!name) {
+    return { error: { field: "name", code: "REQUIRED", message: "Provide a category name." } };
+  }
+  if (name.length > 255) {
+    return { error: { field: "name", code: "TOO_LONG", message: "Use at most 255 characters." } };
+  }
+  return { name };
 }
 
 export default async (request: Request, context: Context) => {
@@ -46,10 +76,7 @@ export default async (request: Request, context: Context) => {
     (isItemRoute && request.method !== "PUT" && request.method !== "DELETE") ||
     (!isItemRoute && request.method !== "GET" && request.method !== "POST")
   ) {
-    return Response.json(
-      { message: "Method not allowed" },
-      { status: 405, headers: { Allow: allowedMethods } },
-    );
+    return errorResponse(405, "METHOD_NOT_ALLOWED", "Method not allowed", { Allow: allowedMethods });
   }
 
   try {
@@ -70,26 +97,17 @@ export default async (request: Request, context: Context) => {
     let categoryId: number | undefined;
     if (isItemRoute) {
       if (!/^-?\d+$/.test(idParam)) {
-        return Response.json(
-          { message: "Category ID must be an integer" },
-          { status: 400 },
-        );
+        return validationError({ field: "id", code: "INVALID_FORMAT", message: "Use an integer category ID." });
       }
 
       categoryId = Number(idParam);
       if (!Number.isSafeInteger(categoryId)) {
-        return Response.json(
-          { message: "Invalid category ID" },
-          { status: 400 },
-        );
+        return validationError({ field: "id", code: "OUT_OF_RANGE", message: "Category ID is out of range." });
       }
 
       // The Unknown system category is protected.
       if (categoryId === -1) {
-        return Response.json(
-          { message: "System category cannot be modified or deleted" },
-          { status: 400 },
-        );
+        return errorResponse(400, "CATEGORY_PROTECTED", "System category cannot be modified or deleted");
       }
     }
 
@@ -110,18 +128,12 @@ export default async (request: Request, context: Context) => {
 
         if (existing.rows.length === 0) {
           await client.query("ROLLBACK");
-          return Response.json(
-            { message: "Category not found" },
-            { status: 404 },
-          );
+          return errorResponse(404, "CATEGORY_NOT_FOUND", "Category not found");
         }
 
         if (existing.rows[0].is_system) {
           await client.query("ROLLBACK");
-          return Response.json(
-            { message: "System category cannot be deleted" },
-            { status: 400 },
-          );
+          return errorResponse(400, "CATEGORY_PROTECTED", "System category cannot be deleted");
         }
 
         // Move every article assigned to this category to protected Unknown.
@@ -158,19 +170,12 @@ export default async (request: Request, context: Context) => {
     try {
       body = await request.json();
     } catch {
-      return Response.json({ message: "Invalid JSON body" }, { status: 400 });
+      return errorResponse(400, "INVALID_JSON", "Invalid JSON body");
     }
 
-    const name = readCategoryName(body);
-    if (name === null) {
-      return Response.json(
-        {
-          message:
-            "Category name must be a string of 1 to 255 non-whitespace characters",
-        },
-        { status: 400 },
-      );
-    }
+    const categoryInput = readCategoryName(body);
+    if ("error" in categoryInput) return validationError(categoryInput.error);
+    const { name } = categoryInput;
 
     // POST /api/cms/categories
     if (request.method === "POST") {
@@ -182,10 +187,7 @@ export default async (request: Request, context: Context) => {
       `;
 
       if (insertedRows.length === 0) {
-        return Response.json(
-          { message: "Category name already exists" },
-          { status: 400 },
-        );
+        return errorResponse(400, "CATEGORY_NAME_CONFLICT", "Category name already exists");
       }
 
       return Response.json(toCategory(insertedRows[0]), { status: 201 });
@@ -212,26 +214,20 @@ export default async (request: Request, context: Context) => {
     `;
 
     if (matchingRows.length > 0 && matchingRows[0].is_system) {
-      return Response.json(
-        { message: "System category cannot be modified" },
-        { status: 400 },
-      );
+      return errorResponse(400, "CATEGORY_PROTECTED", "System category cannot be modified");
     }
 
-    return Response.json({ message: "Category not found" }, { status: 404 });
+    return errorResponse(404, "CATEGORY_NOT_FOUND", "Category not found");
   } catch (error) {
     // PostgreSQL unique-constraint violation (SQLSTATE 23505).
     // Error wrappers vary, so inspect the error and its immediate cause.
     const err = error as { code?: string; cause?: { code?: string } };
     if (err?.code === "23505" || err?.cause?.code === "23505") {
-      return Response.json(
-        { message: "Category name already exists" },
-        { status: 400 },
-      );
+      return errorResponse(400, "CATEGORY_NAME_CONFLICT", "Category name already exists");
     }
 
     console.error("Categories API error:", error);
-    return Response.json({ message: "Internal server error" }, { status: 500 });
+    return errorResponse(500, "INTERNAL_ERROR", "Internal server error");
   }
 };
 

@@ -48,8 +48,8 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-018](#dec-018) | Separate CMS management from public read-only operations | API | Accepted | Partially implemented |
 | [DEC-019](#dec-019) | Retain the mentor-approved HTTP response codes | API | Accepted | Partially implemented |
 | [DEC-020](#dec-020) | Require a code and a message in every API error | API | Accepted | Partially implemented |
-| [DEC-021](#dec-021) | Name business errors by resource and share technical codes | API | Accepted | Not implemented |
-| [DEC-022](#dec-022) | Return field validation failures together | API | Accepted | Not implemented |
+| [DEC-021](#dec-021) | Name business errors by resource and share technical codes | API | Accepted | Partially implemented |
+| [DEC-022](#dec-022) | Return field validation failures together | API | Accepted | Partially implemented |
 | [DEC-023](#dec-023) | Validate request inputs before database-dependent rules | API | Accepted | Partially implemented |
 | [DEC-024](#dec-024) | Accept positive PostgreSQL IDs and reserved fallbacks | API | Accepted | Partially implemented |
 | [DEC-025](#dec-025) | Apply additional-property rules per input schema | API | Accepted | Partially implemented |
@@ -575,7 +575,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** React can branch on a stable identifier while users receive a readable explanation.
 
-**Consequences:** OpenAPI v0.6.6 requires both fields in `ApiError`. The category handler still returns only `message`.
+**Consequences:** OpenAPI v0.6.6 requires both fields in `ApiError`. The category handler now returns `code` and `message` for every error response.
 
 **Source:** Q-001, REC-068, [API] `ErrorDraft`, [Handler] error responses
 
@@ -589,7 +589,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Partially implemented
 
 **Context:** Frontend logic must identify failures across resources.
 
@@ -597,7 +597,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Clients can distinguish resource-specific failures and reuse common handling.
 
-**Consequences:** Define exact business codes with each operation. Illustrative names in discussions do not constitute a complete error catalog.
+**Consequences:** The category handler uses `CATEGORY_NAME_CONFLICT`, `CATEGORY_PROTECTED` and `CATEGORY_NOT_FOUND` for business failures and `INVALID_JSON` for malformed JSON. Define exact business codes for other resources as their operations are implemented.
 
 **Source:** Q-003, [API] `ErrorDraft`, [Handler]
 
@@ -611,7 +611,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Partially implemented
 
 **Context:** One submission can have several invalid fields.
 
@@ -619,7 +619,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** React can show all input problems in one pass.
 
-**Consequences:** OpenAPI v0.6.6 defines the error shape and distinguishes malformed JSON from field validation. The category handler still needs to return all field validation errors together.
+**Consequences:** OpenAPI v0.6.6 defines the error shape. The category handler separates malformed JSON from field validation and returns field errors in the `errors` array. PUT still checks the path ID before the request body and can return before checking the name.
 
 **Source:** Q-004, [API] `ErrorDraft`, [Guidance] § 4
 
@@ -2439,8 +2439,8 @@ These observations distinguish approved behavior from the reviewed repository. T
 
 | Area | Evidence and impact | Relevant decisions |
 |---|---|---|
-| API responses | [Handler] emits message-only errors, `405` with `Allow` and a generic `500`. [API] v0.6.6 documents `ApiError` and field validation with `VALIDATION_FAILED`. It preserves the approved response codes per operation. Category creation still lists `404` without a documented trigger, and public article detail still lacks a documented `400` for malformed IDs. Resolve those two cases before changing their response codes. | [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-022](#dec-022), [DEC-024](#dec-024) |
-| Categories | GET sorts by name alone. POST and PUT trim before checking length. Item validation allows zero, other negatives and some values outside PostgreSQL range. DELETE updates `category_id` without `updated_at`. The handler also treats a broad set of uniqueness conflicts as duplicate names. | [DEC-013](#dec-013), [DEC-014](#dec-014), [DEC-024](#dec-024), [DEC-039](#dec-039), [DEC-064](#dec-064) |
+| API responses | [Handler] uses the approved error envelope. It still emits `405` with `Allow` and a generic `500` outside the documented operation responses. Category creation lists `404` without a documented trigger, and public article detail lacks a documented `400` for malformed IDs. Resolve those two cases before changing their response codes. | [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-024](#dec-024) |
+| Categories | GET sorts by name alone. POST and PUT trim before checking length. Item validation allows zero, other negatives and some values outside PostgreSQL range. PUT can report an ID failure before checking the name. DELETE updates `category_id` without `updated_at`. The handler also treats a broad set of uniqueness conflicts as duplicate names. | [DEC-013](#dec-013), [DEC-014](#dec-014), [DEC-022](#dec-022), [DEC-024](#dec-024), [DEC-039](#dec-039), [DEC-064](#dec-064) |
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
 | Coverage and access | Four category operations exist. The remaining 20 CMS operations, five public operations, application interfaces and access controls are absent. Deployment protections are unverified. Review raw error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
