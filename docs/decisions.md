@@ -2440,11 +2440,22 @@ These observations distinguish approved behavior from the reviewed repository. T
 | Area | Evidence and impact | Relevant decisions |
 |---|---|---|
 | API responses | [Handler] uses the approved error envelope. It still emits `405` with `Allow` and a generic `500` outside the documented operation responses. Category creation lists `404` without a documented trigger, and public article detail lacks a documented `400` for malformed IDs. Resolve those two cases before changing their response codes. | [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-024](#dec-024) |
-| Category database verification | The handler requests Unknown-last ordering, limits duplicate handling to the category-name index and sets reassignment timestamps in the delete transaction. The automated tests mock SQL. Run the [Postman checklist](category-postman.md) to verify ordering, collation, index behavior and rollback in PostgreSQL. | [DEC-013](#dec-013), [DEC-039](#dec-039), [DEC-064](#dec-064) |
+| Category environment verification | The category handler passed the in-memory database checks below. Routing through Netlify Dev and the hosted database's migration state and collation remain unverified. See the [Postman checklist](category-postman.md) for the local HTTP checks. | [DEC-008](#dec-008), [DEC-013](#dec-013), [DEC-085](#dec-085) |
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
 | Coverage and access | Four category operations exist. The remaining 20 CMS operations, five public operations, application interfaces and access controls are absent. Deployment protections are unverified. Review raw error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
-| Development tooling | The backend has lint and type-check coverage. The category suite mocks the database SDK. Local HTTP and database effects still require the [Postman checks](category-postman.md). Additional check scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
+| Development tooling | The backend has lint and type-check coverage. The regular category suite mocks the database SDK. The in-memory database checks below were run separately. Additional check scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
+
+### Local database verification
+
+Verified repository revision `8aabbb8` against a fresh in-memory Netlify database using `@netlify/database-dev` 1.0.2 from Netlify CLI 27.19.0. The checks applied migration `0001_initial_schema` and invoked the category handler with the real database SDK and local test fixtures.
+
+- Migration 0001 applied and seeded both `Unknown` records. The category list returned Paintings, Watercolors and Unknown in that order.
+- Category creation rejected a case and whitespace duplicate. Rename rejected a case-only conflict with another category and preserved the original name. `José` and `Jose` both stored successfully under the local collation.
+- Successful category deletion reassigned the article and advanced `updated_at` while preserving creation time, publication time and status. A test foreign key blocked a second deletion. Rollback preserved the category and its article's original assignment and timestamp.
+- The database rejected a missing category reference, deletion of referenced media, invalid article and banner publication states, an empty preview array and a second visible banner. Multiple draft banners were accepted.
+
+The emulator was stopped after the run. The checks did not cover hosted PostgreSQL, Netlify HTTP routing or concurrent banner publication.
 
 [Guidance]: ../AGENTS.md
 [README]: ../README.md
