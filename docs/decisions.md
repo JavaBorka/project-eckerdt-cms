@@ -4,13 +4,13 @@ Use this log when planning a change, reviewing a pull request or resolving a des
 
 ## Source coverage and limits
 
-Initial review and owner approval on 2026-12-12. Implementation evidence is the repository at `b7b1666` with the working copy of [Guidance]. This review covered all 11 available commits. No deployed environment was inspected.
+The initial review and owner approval took place on 2026-12-12. The initial review covered all 11 commits through `b7b1666` and the working copy of [Guidance]. The alignment review uses repository revision `38b05f4`, which includes the documentation, OpenAPI, validation tooling, category handler and local database verification changes. Hosted deployment state remains unverified.
 
 | Evidence | How to use it |
 |---|---|
 | `Q-001` through `Q-047` | The owner's answers in the 2026-12-12 clarification session. Each answer has one primary entry. Q-032 is the sole deferral. These IDs locate the confirmation without reproducing the conversation. |
 | `REC-001` through `REC-075` | Partial recovery in `chat-gpt-history/design-cms-architecture-context.md`, primarily from *Design CMS Architecture*. The file was untracked at review time and may be absent from another checkout. Recovery labels alone do not confer approval. |
-| [API] and [Overview] | The mentor-approved HTTP baseline is OpenAPI 3.1.1, contract v0.6.5. Follow the operations and referenced schemas. Owner clarifications below distinguish subsequent decisions from pending changes to the specification. |
+| [API] and [Overview] | The mentor approved OpenAPI 3.1.1 contract v0.6.5. The current contract v0.6.6 incorporates later owner clarifications and preserves the response codes for each operation. Follow the current operations and referenced schemas. |
 | [Migration], [Schema] and [Hosting] | Migration 0001 defines the deployable structure. The reviewed SQL is local evidence only. A committed migration does not establish deployment state. |
 | [README], [Handler], [App] and [Package] | Scope and evidence of implementation. Current code does not establish an approved design by itself. |
 | [Guidance] | Approval, mentoring, security, validation and Git ownership rules for agents. |
@@ -130,6 +130,10 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-100](#dec-100) | Store article attribution as free text | Database | Superseded | Not applicable |
 | [DEC-101](#dec-101) | Store binary media in the database | Database | Superseded | Not applicable |
 | [DEC-102](#dec-102) | Exclude authentication and authorization from initial MVP scope | Security | Superseded | Not applicable |
+| [DEC-103](#dec-103) | Reject unsupported author methods with 405 and Allow | API | Accepted | Not implemented |
+| [DEC-104](#dec-104) | Return a generic 500 for unexpected author failures | API | Accepted | Not implemented |
+| [DEC-105](#dec-105) | Retain the listed category creation 404 without a runtime trigger | API | Accepted | Implemented |
+| [DEC-106](#dec-106) | Return 400 for invalid public article IDs | API | Accepted | Not implemented |
 
 ## Project scope and objectives
 
@@ -553,11 +557,11 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The mentor approved this contract and the owner confirmed it as final.
 
-**Consequences:** The current `405` with `Allow` and generic `500` remain implementation discrepancies. No alternative handling for unexpected failures was approved. Preserve safe diagnostics.
+**Consequences:** The operation response lists remain as approved. The owner later clarified author method rejection and unexpected failures, the listed category creation `404` and invalid public article IDs in DEC-103 through DEC-106. The category handler still has `405` and `500` responses outside the listed operation responses.
 
-**Source:** Q-002, REC-039, REC-068, REC-072, [API] `info.x-open-questions` and responses, [Handler]
+**Source:** Q-002, REC-039, REC-068, REC-072, v0.6.5 `info.x-open-questions` at `9378157`, [API] operation responses, [Handler]
 
-**Related decisions:** [DEC-020](#dec-020), [DEC-023](#dec-023), [DEC-026](#dec-026)
+**Related decisions:** [DEC-020](#dec-020), [DEC-023](#dec-023), [DEC-026](#dec-026), [DEC-103](#dec-103), [DEC-104](#dec-104), [DEC-105](#dec-105), [DEC-106](#dec-106)
 
 <a id="dec-020"></a>
 
@@ -577,7 +581,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Consequences:** OpenAPI v0.6.6 requires both fields in `ApiError`. The category handler now returns `code` and `message` for every error response.
 
-**Source:** Q-001, REC-068, [API] `ErrorDraft`, [Handler] error responses
+**Source:** Q-001, REC-068, v0.6.5 `ErrorDraft` at `9378157`, [API] `ApiError`, [Handler] error responses
 
 **Related decisions:** [DEC-019](#dec-019), [DEC-021](#dec-021), [DEC-022](#dec-022)
 
@@ -599,7 +603,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Consequences:** The category handler uses `CATEGORY_NAME_CONFLICT`, `CATEGORY_PROTECTED` and `CATEGORY_NOT_FOUND` for business failures and `INVALID_JSON` for malformed JSON. Define exact business codes for other resources as their operations are implemented.
 
-**Source:** Q-003, [API] `ErrorDraft`, [Handler]
+**Source:** Q-003, v0.6.5 `ErrorDraft` at `9378157`, [API] `ApiError`, [Handler]
 
 **Related decisions:** [DEC-020](#dec-020), [DEC-022](#dec-022)
 
@@ -621,7 +625,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Consequences:** OpenAPI v0.6.6 defines the error shape. Category PUT collects both ID and body field errors for a well-formed JSON request. Malformed JSON returns `INVALID_JSON`.
 
-**Source:** Q-004, [API] `ErrorDraft`, [Guidance] § 4
+**Source:** Q-004, v0.6.5 `ErrorDraft` at `9378157`, [API] `ApiError` and `BadRequest`, [Guidance] § 4
 
 **Related decisions:** [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-023](#dec-023)
 
@@ -734,6 +738,94 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 **Source:** REC-037, REC-072, [Guidance] § 4, [Handler] `toCategory`, [API] `Category`
 
 **Related decisions:** [DEC-006](#dec-006), [DEC-035](#dec-035)
+
+<a id="dec-103"></a>
+
+### DEC-103 — Reject unsupported author methods with 405 and Allow
+
+**Category:** API
+
+**Status:** Accepted
+
+**Implementation status:** Not implemented
+
+**Context:** An unsupported method, such as PATCH on the author item route, may reach the author handler.
+
+**Decision:** Reject unsupported methods in the author handler with `405`, a JSON error with code `METHOD_NOT_ALLOWED` and an `Allow` header. Use `GET, POST` on the collection route and `PUT, DELETE` on the item route. Check the method before reading the body or accessing the database.
+
+**Rationale:** The header tells the caller which methods the route supports. Handler-level rejection gives the author API a predictable error body that can be tested directly.
+
+**Consequences:** Apply this rule to unsupported requests that reach the author handler. Preserve the approved OpenAPI response lists for supported operations.
+
+**Source:** Owner approval of option A for question 1 in the follow-up API response clarification, [API] CMS Authors, [Handler] category method rejection
+
+**Related decisions:** [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-035](#dec-035)
+
+<a id="dec-104"></a>
+
+### DEC-104 — Return a generic 500 for unexpected author failures
+
+**Category:** API
+
+**Status:** Accepted
+
+**Implementation status:** Not implemented
+
+**Context:** An author operation can fail unexpectedly. A failure during deletion may occur after articles have been reassigned within the transaction.
+
+**Decision:** Attempt rollback when a transaction is active. Return `500` with `{"code":"INTERNAL_ERROR","message":"Internal server error"}`. Keep diagnostic details on the server and sanitize them before logging.
+
+**Rationale:** A stable response lets clients handle unexpected failures consistently. Rollback protects the author and article assignments when a deletion cannot finish.
+
+**Consequences:** Keep raw SQL errors and sensitive details out of the response and logs. Preserve the mentor-approved OpenAPI response lists.
+
+**Source:** Owner approval of option A for question 2 in the follow-up API response clarification
+
+**Related decisions:** [DEC-017](#dec-017), [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-038](#dec-038), [DEC-084](#dec-084)
+
+<a id="dec-105"></a>
+
+### DEC-105 — Retain the listed category creation 404 without a runtime trigger
+
+**Category:** API
+
+**Status:** Accepted
+
+**Implementation status:** Implemented
+
+**Context:** Category creation accepts a name and has no reference to an existing resource. Its approved response list includes `404` without identifying a missing-resource case.
+
+**Decision:** Keep the listed `404` for `POST /api/cms/categories`. Category creation has no approved runtime trigger for it.
+
+**Rationale:** Preserve the approved contract and avoid introducing a business rule with no agreed meaning.
+
+**Consequences:** The existing handler has no `404` branch for category creation. Tests should exercise the implemented creation and validation cases.
+
+**Source:** Owner approval of option A for question 3 in the follow-up API response clarification, [API] `createCategory`, [Handler]
+
+**Related decisions:** [DEC-019](#dec-019), [DEC-026](#dec-026), [DEC-035](#dec-035)
+
+<a id="dec-106"></a>
+
+### DEC-106 — Return 400 for invalid public article IDs
+
+**Category:** API
+
+**Status:** Accepted
+
+**Implementation status:** Not implemented
+
+**Context:** Public article detail lists `200` and `404` in OpenAPI. An invalid ID such as `abc` can be detected before looking up an article.
+
+**Decision:** For `GET /api/public/articles/{id}`, reject IDs that fail the approved validation rules before database access. Return `400` with `VALIDATION_FAILED` and an error entry for `id`. A valid ID for a missing, draft or inactive article returns `404`.
+
+**Rationale:** The client can distinguish an invalid ID from a valid ID for an unavailable article.
+
+**Consequences:** The invalid-ID `400` is approved runtime behavior outside this operation's listed responses. Preserve the mentor-approved OpenAPI response list.
+
+**Source:** Owner approval of option A for question 4 in the follow-up API response clarification, [API] `getPublicArticle`
+
+**Related decisions:** [DEC-019](#dec-019), [DEC-022](#dec-022), [DEC-024](#dec-024), [DEC-076](#dec-076)
 
 ## Pagination, filtering and ordering
 
@@ -911,7 +1003,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The CMS can reuse labels across articles.
 
-**Consequences:** Follow [API] for POST, PUT and DELETE responses. Only category operations exist. The older proposed-field description for `isSystem` conflicts with its required status.
+**Consequences:** Follow [API] for POST, PUT and DELETE responses. OpenAPI v0.6.6 identifies `isSystem` as required for categories. Category operations are implemented. Author operations are pending.
 
 **Source:** REC-031, REC-036, REC-037, REC-038, REC-039, REC-040, REC-041, REC-042, [API] CMS Authors and CMS Categories, [Handler]
 
@@ -1067,7 +1159,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The approved v0.6.5 operations resolve the earlier wrapper conflict. The original reason for changing shape is unavailable.
 
-**Consequences:** Do not infer a wrapper from the unused `ArticleEnvelope` or `HeroBannerEnvelope` components.
+**Consequences:** OpenAPI v0.6.6 removes the unused `ArticleEnvelope` and `HeroBannerEnvelope` components. Article and banner write handlers are pending.
 
 **Source:** REC-028, REC-029, [API] `createArticle`, `updateArticle`, `createBanner`, `updateBanner`, commit `d7eb108`
 
@@ -1299,7 +1391,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** A predictable single URL segment is easy to share.
 
-**Consequences:** The current API specifies length and SQL rejects blank and duplicate slugs. Neither expresses the full character rule.
+**Consequences:** OpenAPI v0.6.6 specifies the length and character pattern on `ArticleInput.slug`. SQL rejects blank and duplicate slugs. The article handler must enforce the input pattern.
 
 **Source:** Q-033, REC-014, [API] `ArticleInput.slug`, [Migration] `articles_slug_unique`
 
@@ -1371,7 +1463,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Consequences:** A syntactically valid link to a missing file can be registered. Successful registration does not guarantee playback or display.
 
-**Source:** Q-022, [API] `info.x-open-questions`, `createMedia`
+**Source:** Q-022, v0.6.5 `info.x-open-questions` at `9378157`, [API] `createMedia`
 
 **Related decisions:** [DEC-053](#dec-053), [DEC-054](#dec-054), [DEC-056](#dec-056), [DEC-078](#dec-078)
 
@@ -1457,7 +1549,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** An empty editor must not count as complete content.
 
-**Consequences:** SQL enforces a nonempty array. `PlateContent` allows empty arrays. Semantic validation depends on real editor nodes.
+**Consequences:** SQL and the OpenAPI v0.6.6 `PlateContent` schema require nonempty arrays. Checking for meaningful content still depends on the configured editor's node shapes.
 
 **Source:** Q-029, REC-022, [API] `PlateContent`, [Migration] JSON array checks
 
@@ -1503,7 +1595,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Consequences:** Direct image foreign keys restrict deletion. The API still needs to check embedded references and map failures consistently.
 
-**Source:** REC-049, [API] `deleteMedia`, `info.x-open-questions`, [Migration] media foreign keys
+**Source:** REC-049, v0.6.5 `info.x-open-questions` at `9378157`, [API] `deleteMedia`, [Migration] media foreign keys
 
 **Related decisions:** [DEC-010](#dec-010), [DEC-062](#dec-062), [DEC-063](#dec-063)
 
@@ -1547,7 +1639,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Consequences:** Removing a reference from the library does not revoke external access. Any provider-side cleanup is separate.
 
-**Source:** Q-026, [API] `deleteMedia`, `info.x-open-questions`
+**Source:** Q-026, v0.6.5 `info.x-open-questions` at `9378157`, [API] `deleteMedia`
 
 **Related decisions:** [DEC-053](#dec-053), [DEC-061](#dec-061), [DEC-062](#dec-062)
 
@@ -1727,7 +1819,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Every displayed category should lead to visible content.
 
-**Consequences:** The CMS list still includes all categories. The public operation description needs this visibility rule.
+**Consequences:** The CMS list includes all categories. OpenAPI v0.6.6 documents the public visibility filter. The public handler remains pending.
 
 **Source:** Q-038, REC-058, [API] `listPublicCategories`, `listPublicArticles`
 
@@ -1775,7 +1867,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Consequences:** The frontend must compare the route to the returned slug after a successful lookup.
 
-**Source:** Q-034, REC-062, [API] `getPublicArticle`, `info.x-open-questions`
+**Source:** Q-034, REC-062, v0.6.5 `info.x-open-questions` at `9378157`, [API] `getPublicArticle`
 
 **Related decisions:** [DEC-072](#dec-072), [DEC-076](#dec-076)
 
@@ -1885,7 +1977,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** This avoids publication-dependent media lookups.
 
-**Consequences:** The API exposes unpublished media URLs. Do not register confidential links. External hosting controls file access. The API does not stream files. The contract's word “inaccessible” does not establish a provider reachability check.
+**Consequences:** Any registered URL can be exposed through the planned public lookup. Keep confidential links out of the Media Library. External hosting controls file access. The public lookup returns metadata and leaves file delivery to the external provider.
 
 **Source:** Q-027, REC-048, [API] `getPublicMedia`, `Media`
 
@@ -2205,9 +2297,9 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The original rationale is unavailable.
 
-**Consequences:** The later contract moved to direct payloads. The old response schema names remain unused.
+**Consequences:** The later contract moved to direct payloads. OpenAPI v0.6.6 removed the old wrapper schemas.
 
-**Source:** REC-028, [API] `ArticleEnvelope`, `HeroBannerEnvelope`, commits `a860e11` and `d7eb108`
+**Source:** REC-028, `ArticleEnvelope` and `HeroBannerEnvelope` in the historical contracts at `a860e11` and `d7eb108`
 
 **Superseded by:** [DEC-042](#dec-042)
 
@@ -2439,7 +2531,7 @@ These observations distinguish approved behavior from the reviewed repository. T
 
 | Area | Evidence and impact | Relevant decisions |
 |---|---|---|
-| API responses | [Handler] uses the approved error envelope. It still emits `405` with `Allow` and a generic `500` outside the documented operation responses. Category creation lists `404` without a documented trigger, and public article detail lacks a documented `400` for malformed IDs. Resolve those two cases before changing their response codes. | [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-024](#dec-024) |
+| API responses | [Handler] uses the approved error envelope and emits `405` with `Allow` and a generic `500` outside the listed operation responses. The approved author rules for these cases are pending implementation. Category creation retains its listed `404` without a runtime trigger. Public article detail will return `400` for invalid IDs outside its listed responses. | [DEC-019](#dec-019), [DEC-103](#dec-103), [DEC-104](#dec-104), [DEC-105](#dec-105), [DEC-106](#dec-106) |
 | Category environment verification | The category handler passed the in-memory database checks below. Routing through Netlify Dev and the hosted database's migration state and collation remain unverified. See the [Postman checklist](category-postman.md) for the local HTTP checks. | [DEC-008](#dec-008), [DEC-013](#dec-013), [DEC-085](#dec-085) |
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
