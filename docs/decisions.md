@@ -39,9 +39,9 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-009](#dec-009) | Deploy schema changes through versioned migrations | Infrastructure | Accepted | Implemented |
 | [DEC-010](#dec-010) | Model the CMS with five relational tables | Database | Accepted | Implemented |
 | [DEC-011](#dec-011) | Generate numeric resource IDs in PostgreSQL | Database | Accepted | Partially implemented |
-| [DEC-012](#dec-012) | Protect both Unknown fallback records in the backend | Database | Accepted | Partially implemented |
-| [DEC-013](#dec-013) | Enforce unique names while preserving accents | Database | Accepted | Partially implemented |
-| [DEC-014](#dec-014) | Check the submitted name length before trimming | Database | Accepted | Partially implemented |
+| [DEC-012](#dec-012) | Protect both Unknown fallback records in the backend | Database | Accepted | Implemented |
+| [DEC-013](#dec-013) | Enforce unique names while preserving accents | Database | Accepted | Implemented |
+| [DEC-014](#dec-014) | Check the submitted name length before trimming | Database | Accepted | Implemented |
 | [DEC-015](#dec-015) | Reserve each article slug globally and case-sensitively | Database | Accepted | Partially implemented |
 | [DEC-016](#dec-016) | Maintain article and banner timestamps in the backend | Database | Accepted | Partially implemented |
 | [DEC-017](#dec-017) | Keep dependent database writes in one transaction | Database | Accepted | Partially implemented |
@@ -62,11 +62,11 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-032](#dec-032) | Interpret CMS date filters in Europe/Prague | API | Accepted | Not implemented |
 | [DEC-033](#dec-033) | Include both calendar dates in CMS date ranges | API | Accepted | Not implemented |
 | [DEC-034](#dec-034) | Reject reversed date ranges | API | Accepted | Not implemented |
-| [DEC-035](#dec-035) | Manage authors and categories as separate name resources | Business logic | Accepted | Partially implemented |
+| [DEC-035](#dec-035) | Manage authors and categories as separate name resources | Business logic | Accepted | Implemented |
 | [DEC-036](#dec-036) | Require one author and one category per article | Business logic | Accepted | Partially implemented |
 | [DEC-037](#dec-037) | Allow editors to choose Unknown explicitly | Business logic | Accepted | Not implemented |
-| [DEC-038](#dec-038) | Reassign all articles before deleting an author or category | Business logic | Accepted | Partially implemented |
-| [DEC-039](#dec-039) | Update article modification times on reassignment | Business logic | Accepted | Partially implemented |
+| [DEC-038](#dec-038) | Reassign all articles before deleting an author or category | Business logic | Accepted | Implemented |
+| [DEC-039](#dec-039) | Update article modification times on reassignment | Business logic | Accepted | Implemented |
 | [DEC-040](#dec-040) | Save an article and its distinct preview as one unit | Business logic | Accepted | Partially implemented |
 | [DEC-041](#dec-041) | Require complete content even when saving a draft | Business logic | Accepted | Partially implemented |
 | [DEC-042](#dec-042) | Use flat article and banner create and update payloads | Business logic | Accepted | Not implemented |
@@ -130,8 +130,8 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-100](#dec-100) | Store article attribution as free text | Database | Superseded | Not applicable |
 | [DEC-101](#dec-101) | Store binary media in the database | Database | Superseded | Not applicable |
 | [DEC-102](#dec-102) | Exclude authentication and authorization from initial MVP scope | Security | Superseded | Not applicable |
-| [DEC-103](#dec-103) | Reject unsupported author methods with 405 and Allow | API | Accepted | Partially implemented |
-| [DEC-104](#dec-104) | Return a generic 500 for unexpected author failures | API | Accepted | Partially implemented |
+| [DEC-103](#dec-103) | Reject unsupported author methods with 405 and Allow | API | Accepted | Implemented |
+| [DEC-104](#dec-104) | Return a generic 500 for unexpected author failures | API | Accepted | Implemented |
 | [DEC-105](#dec-105) | Retain the listed category creation 404 without a runtime trigger | API | Accepted | Implemented |
 | [DEC-106](#dec-106) | Return 400 for invalid public article IDs | API | Accepted | Not implemented |
 
@@ -243,7 +243,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The category function provides a working example without a separate backend service.
 
-**Consequences:** The category and author collection functions are implemented. Use Netlify Dev to test their routing.
+**Consequences:** The category and author functions are implemented. Use Netlify Dev to test their routing.
 
 **Source:** Q-043, REC-003, REC-006, [Handler], [Overview] § Decisions still for mentoring
 
@@ -393,7 +393,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** Removing an author or category must leave each article with valid references.
 
@@ -401,7 +401,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The fallbacks must remain available for reassignment.
 
-**Consequences:** The category handler checks both the reserved ID and system flag. Author protection is still pending. Direct SQL must respect this invariant.
+**Consequences:** Both handlers protect the reserved ID. The category handler also checks its system flag. Direct SQL must respect the fallback protections.
 
 **Source:** REC-011, REC-033, REC-042, [Seeds], [Handler] `is_system`, [Overview] § Confirmed database decisions
 
@@ -415,7 +415,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** An author or category name must be unique within its own resource.
 
@@ -423,7 +423,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Case and padding should not create duplicates. Accents can distinguish names.
 
-**Consequences:** Category creation targets the normalized-name index. Rename maps a unique violation to a name conflict only when PostgreSQL identifies that index. Verify target database collation and input normalization for accents, tabs and Unicode whitespace. SQL `btrim` and JavaScript `trim` differ.
+**Consequences:** Author and category creation each target their normalized-name index. Rename maps a unique violation to a name conflict when PostgreSQL identifies the matching index. Verify hosted database collation independently. SQL `btrim` and JavaScript `trim` handle surrounding whitespace differently.
 
 **Source:** Q-008, REC-013, REC-035, REC-042, [Indexes], [API] `AuthorInput`, [Handler] `readCategoryName`
 
@@ -437,7 +437,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** Both author and category input schemas limit names to 255 characters.
 
@@ -445,7 +445,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The approved bound applies to the submitted value, including surrounding whitespace.
 
-**Consequences:** The category handler and author creation count Unicode code points before trimming. A 257-character submission with 255 letters between two spaces fails.
+**Consequences:** Both handlers count Unicode code points before trimming on creation and rename. A 257-character submission with 255 letters between two spaces fails.
 
 **Source:** Q-009, REC-017, [API] `CategoryInput`, `AuthorInput`, [Handler] `readCategoryName`
 
@@ -535,7 +535,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Public clients need only the reading interface.
 
-**Consequences:** The category function implements four CMS operations and the author collection implements two. The path prefix provides no access control.
+**Consequences:** The category and author functions each implement four CMS operations. The path prefix provides no access control.
 
 **Source:** REC-004, REC-064, REC-069, [API] `paths`, [Handler] `config.path`
 
@@ -601,7 +601,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Clients can distinguish resource-specific failures and reuse common handling.
 
-**Consequences:** The category handler uses `CATEGORY_NAME_CONFLICT`, `CATEGORY_PROTECTED` and `CATEGORY_NOT_FOUND`. Author creation uses `AUTHOR_NAME_CONFLICT`. Both use `INVALID_JSON` for malformed JSON.
+**Consequences:** The handlers use resource-specific codes for name conflicts, protected fallbacks and missing records. Both use `INVALID_JSON` for malformed JSON.
 
 **Source:** Q-003, v0.6.5 `ErrorDraft` at `9378157`, [API] `ApiError`, [Handler]
 
@@ -689,7 +689,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** This preserves each operation’s documented contract and keeps server-managed fields under backend control.
 
-**Consequences:** Category validation can ignore a submitted `isSystem`. Author creation reports it as `UNEXPECTED_FIELD` along with any other body field errors.
+**Consequences:** Category validation can ignore a submitted `isSystem`. Author creation and rename report it as `UNEXPECTED_FIELD` along with any other body field errors.
 
 **Source:** Q-011, [API] `CategoryInput`, `AuthorInput`, `MediaInput`, `RestoreRequest`, [Handler] `readCategoryName`
 
@@ -747,7 +747,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** An unsupported method, such as PATCH on the author item route, may reach the author handler.
 
@@ -755,7 +755,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The header tells the caller which methods the route supports. Handler-level rejection gives the author API a predictable error body that can be tested directly.
 
-**Consequences:** The author collection returns `405` with `Allow: GET, POST` for unsupported methods that reach the handler. Author item routing and its method rejection are pending. Preserve the approved OpenAPI response lists for supported operations.
+**Consequences:** The author handler rejects unsupported methods with `Allow: GET, POST` on the collection and `Allow: PUT, DELETE` on the item route. Preserve the approved OpenAPI response lists for supported operations.
 
 **Source:** Owner approval of option A for question 1 in the follow-up API response clarification, [API] CMS Authors, [Handler] category method rejection
 
@@ -769,7 +769,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** An author operation can fail unexpectedly. A failure during deletion may occur after articles have been reassigned within the transaction.
 
@@ -777,7 +777,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** A stable response lets clients handle unexpected failures consistently. Rollback protects the author and article assignments when a deletion cannot finish.
 
-**Consequences:** The author collection returns the generic error and limits diagnostics to the operation and SQLSTATE when available. Author item operations and deletion rollback are pending. Preserve the mentor-approved OpenAPI response lists.
+**Consequences:** The author handler returns the generic error and limits diagnostics to the operation and SQLSTATE when available. Deletion attempts rollback on failure and discards the connection if rollback fails. Preserve the mentor-approved OpenAPI response lists.
 
 **Source:** Owner approval of option A for question 2 in the follow-up API response clarification
 
@@ -995,7 +995,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** Editors maintain two independent sets of labels.
 
@@ -1003,7 +1003,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The CMS can reuse labels across articles.
 
-**Consequences:** OpenAPI v0.6.6 requires `isSystem` for categories. All category operations and the author collection GET and POST are implemented. Author PUT and DELETE are pending.
+**Consequences:** OpenAPI v0.6.6 requires `isSystem` for categories. All eight category and author operations are implemented.
 
 **Source:** REC-031, REC-036, REC-037, REC-038, REC-039, REC-040, REC-041, REC-042, [API] CMS Authors and CMS Categories, [Handler]
 
@@ -1063,7 +1063,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** A direct deletion is restricted while articles still reference the parent.
 
@@ -1071,7 +1071,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Articles must survive deletion of a shared record without dangling references.
 
-**Consequences:** Roll back both changes on failure. The category function locks and reassigns rows. Author deletion is pending.
+**Consequences:** Both handlers lock the author or category before reassigning its articles and deleting the record. A failed deletion rolls back the reassignment.
 
 **Source:** REC-034, REC-039, REC-042, [API] `deleteCategory`, `deleteAuthor`, [Handler] DELETE, [Migration] foreign keys
 
@@ -1085,7 +1085,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Partially implemented
+**Implementation status:** Implemented
 
 **Context:** Deleting an author or category changes article foreign keys automatically.
 
@@ -1093,7 +1093,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** An indirect change still changes stored article data.
 
-**Consequences:** Category DELETE sets `category_id` and `updated_at` together in its transaction. The article’s creation and publication timestamps are preserved. Author deletion is pending.
+**Consequences:** Author and category DELETE update the assignment and `updated_at` together in one transaction. Creation and publication timestamps are preserved.
 
 **Source:** Q-005, REC-012, [Handler] `UPDATE articles`, [Overview] § Confirmed database decisions
 
@@ -2113,7 +2113,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Internal database details must not reach clients or leak through logs.
 
-**Consequences:** Both functions use the server SDK and generic unexpected-error messages. The author collection logs sanitized diagnostics. The category function still logs raw errors. The project ignore file does not explicitly cover `.env`.
+**Consequences:** Both functions use the server SDK and generic unexpected-error messages. The author handler logs sanitized diagnostics. The category function still logs raw errors. The project ignore file does not explicitly cover `.env`.
 
 **Source:** [Guidance] § 4, [Hosting], [Handler] catch blocks, [Ignore]
 
@@ -2531,11 +2531,11 @@ These observations distinguish approved behavior from the reviewed repository. T
 
 | Area | Evidence and impact | Relevant decisions |
 |---|---|---|
-| API responses | [Handler] emits `405` with `Allow` and a generic `500` outside the listed operation responses. The author collection implements those responses under the author-specific decisions. Author item operations are pending. Category creation retains its listed `404` without a runtime trigger. Public article detail will return `400` for invalid IDs outside its listed responses. | [DEC-019](#dec-019), [DEC-103](#dec-103), [DEC-104](#dec-104), [DEC-105](#dec-105), [DEC-106](#dec-106) |
+| API responses | [Handler] emits `405` with `Allow` and a generic `500` outside the listed operation responses. The author handler implements those responses under the author-specific decisions. Category creation retains its listed `404` without a runtime trigger. Public article detail will return `400` for invalid IDs outside its listed responses. | [DEC-019](#dec-019), [DEC-103](#dec-103), [DEC-104](#dec-104), [DEC-105](#dec-105), [DEC-106](#dec-106) |
 | Category environment verification | The category handler passed the in-memory database checks below. Routing through Netlify Dev and the hosted database's migration state and collation remain unverified. See the [Postman checklist](category-postman.md) for the local HTTP checks. | [DEC-008](#dec-008), [DEC-013](#dec-013), [DEC-085](#dec-085) |
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
-| Coverage and access | Four category and two author collection operations exist. The remaining 18 CMS operations, five public operations, application interfaces and access controls are pending. Deployment protections are unverified. Review raw category error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
+| Coverage and access | Four category and four author operations exist. The remaining 16 CMS operations, five public operations, application interfaces and access controls are pending. Deployment protections are unverified. Review raw category error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
 | Development tooling | The backend has lint and type-check coverage. The regular handler suites mock the database SDK. The in-memory database checks below were run separately. Additional check scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
 
 ### Local database verification
@@ -2550,6 +2550,8 @@ Verified repository revision `8aabbb8` against a fresh in-memory Netlify databas
 The emulator was stopped after the run. The checks did not cover hosted PostgreSQL, Netlify HTTP routing or concurrent banner publication.
 
 The [author collection handler](../netlify/functions/authors.mts) also passed direct handler checks against a separate fresh in-memory database with migration 0001 applied. GET returned Ada, Zoe and Unknown in that order. POST generated positive IDs, trimmed names, rejected a normalized duplicate and preserved both `José` and `Jose`. Rejecting an extra field left the author rows unchanged. Netlify HTTP routing remains unverified.
+
+Author item checks used another fresh in-memory database with migration 0001 and the real database SDK. Rename preserved the ID and rejected normalized duplicates. Both operations protected Unknown and returned `404` for a missing ID. Deletion reassigned draft and published articles, advanced their modification timestamps and preserved unrelated data. A test foreign key forced a deletion failure and confirmed rollback of the assignment and timestamp with a sanitized `500` response.
 
 [Guidance]: ../AGENTS.md
 [README]: ../README.md

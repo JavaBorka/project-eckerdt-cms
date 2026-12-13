@@ -13,6 +13,7 @@ The [React frontend](src/App.tsx) displays the Vite starter. The category and au
 | `/api/cms/categories` | `GET` lists categories and `POST` creates one |
 | `/api/cms/categories/{id}` | `PUT` renames a category and `DELETE` reassigns its articles before removal |
 | `/api/cms/authors` | `GET` lists authors and `POST` creates one |
+| `/api/cms/authors/{id}` | `PUT` renames an author and `DELETE` reassigns their articles before removal |
 
 The [initial migration](netlify/database/migrations/0001_initial_schema/migration.sql) defines five tables and seeds the `Unknown` author and category. The backend is responsible for protecting these records. The remaining CMS endpoints, public API, administration screens and public pages are pending.
 
@@ -29,7 +30,7 @@ The project follows an OpenAPI-first workflow. Define each REST operation in the
 | Database | Netlify Database (managed PostgreSQL) with direct, parameterized SQL through `@netlify/database` |
 | Content editor | Plate UI with JSON content stored in PostgreSQL `JSONB` columns. Editor integration is pending. |
 
-Category deletion runs in one database transaction. The function locks the category, checks that it can be deleted, moves its articles to `Unknown` and deletes the category. If deletion fails, the reassignment rolls back too.
+Author and category deletion each run in one database transaction. The function locks the author or category, reassigns its articles to the corresponding `Unknown` record, updates their modification time and deletes the original record. If deletion fails, the article changes roll back too.
 
 ## Planned publishing workflow
 
