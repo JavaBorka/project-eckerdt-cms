@@ -66,7 +66,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-036](#dec-036) | Require one author and one category per article | Business logic | Accepted | Partially implemented |
 | [DEC-037](#dec-037) | Allow editors to choose Unknown explicitly | Business logic | Accepted | Not implemented |
 | [DEC-038](#dec-038) | Reassign all articles before deleting an author or category | Business logic | Accepted | Partially implemented |
-| [DEC-039](#dec-039) | Update article modification times on reassignment | Business logic | Accepted | Not implemented |
+| [DEC-039](#dec-039) | Update article modification times on reassignment | Business logic | Accepted | Partially implemented |
 | [DEC-040](#dec-040) | Save an article and its distinct preview as one unit | Business logic | Accepted | Partially implemented |
 | [DEC-041](#dec-041) | Require complete content even when saving a draft | Business logic | Accepted | Partially implemented |
 | [DEC-042](#dec-042) | Use flat article and banner create and update payloads | Business logic | Accepted | Not implemented |
@@ -91,7 +91,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-061](#dec-061) | Block deletion of media used by any content | Media | Accepted | Partially implemented |
 | [DEC-062](#dec-062) | Search stored Plate documents before deleting media | Media | Accepted | Not implemented |
 | [DEC-063](#dec-063) | Delete only the media library record | Media | Accepted | Not implemented |
-| [DEC-064](#dec-064) | Place Unknown last in CMS author and category lists | CMS | Accepted | Not implemented |
+| [DEC-064](#dec-064) | Place Unknown last in CMS author and category lists | CMS | Accepted | Partially implemented |
 | [DEC-065](#dec-065) | Order CMS articles by creation time | CMS | Accepted | Not implemented |
 | [DEC-066](#dec-066) | Show active and inactive banner lists newest first | CMS | Accepted | Not implemented |
 | [DEC-067](#dec-067) | Order the Media Library by descending ID | CMS | Accepted | Not implemented |
@@ -419,7 +419,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Case and padding should not create duplicates. Accents can distinguish names.
 
-**Consequences:** Use the unique indexes to handle concurrent writes. Verify target database collation and input normalization for accents, tabs and Unicode whitespace. SQL `btrim` and JavaScript `trim` differ.
+**Consequences:** Category creation targets the normalized-name index. Rename maps a unique violation to a name conflict only when PostgreSQL identifies that index. Verify target database collation and input normalization for accents, tabs and Unicode whitespace. SQL `btrim` and JavaScript `trim` differ.
 
 **Source:** Q-008, REC-013, REC-035, REC-042, [Indexes], [API] `AuthorInput`, [Handler] `readCategoryName`
 
@@ -441,7 +441,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The approved bound applies to the submitted value, including surrounding whitespace.
 
-**Consequences:** A 257-character submission with 255 letters between two spaces fails. Categories currently trim first and use JavaScript string length, which counts UTF-16 code units.
+**Consequences:** The category handler counts Unicode code points before trimming. A 257-character submission with 255 letters between two spaces fails.
 
 **Source:** Q-009, REC-017, [API] `CategoryInput`, `AuthorInput`, [Handler] `readCategoryName`
 
@@ -619,7 +619,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** React can show all input problems in one pass.
 
-**Consequences:** OpenAPI v0.6.6 defines the error shape. The category handler separates malformed JSON from field validation and returns field errors in the `errors` array. PUT still checks the path ID before the request body and can return before checking the name.
+**Consequences:** OpenAPI v0.6.6 defines the error shape. Category PUT collects both ID and body field errors for a well-formed JSON request. Malformed JSON returns `INVALID_JSON`.
 
 **Source:** Q-004, [API] `ErrorDraft`, [Guidance] § 4
 
@@ -641,7 +641,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Early validation avoids unnecessary queries and makes the error status predictable.
 
-**Consequences:** A blank title and a missing author first produce `400`. A valid request with a missing author then produces `404`.
+**Consequences:** Category requests finish input validation before database access. A blank title and a missing author first produce `400`. A valid request with a missing author then produces `404`.
 
 **Source:** Q-045, REC-017, [API] input schemas, [Handler] POST and PUT
 
@@ -663,7 +663,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Avoid meaningless lookups and values outside the database type.
 
-**Consequences:** An ID can be valid for assignment yet protected against mutation. Current category checks only enforce integer syntax, JavaScript safety and fallback protection.
+**Consequences:** Category item requests enforce the PostgreSQL integer range before database access. The handler recognizes `-1` as Unknown and protects it against mutation.
 
 **Source:** Q-010, REC-009, [API] path parameters, [Migration] primary keys, [Handler] `idParam`
 
@@ -993,7 +993,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Partially implemented
 
 **Context:** Deleting an author or category changes article foreign keys automatically.
 
@@ -1001,7 +1001,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** An indirect change still changes stored article data.
 
-**Consequences:** The category function currently updates only `category_id`. Preserve the article’s publication time and creation order.
+**Consequences:** Category DELETE sets `category_id` and `updated_at` together in its transaction. The article’s creation and publication timestamps are preserved. Author deletion is pending.
 
 **Source:** Q-005, REC-012, [Handler] `UPDATE articles`, [Overview] § Confirmed database decisions
 
@@ -1561,7 +1561,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Partially implemented
 
 **Context:** Editors need a predictable location for the fallback option.
 
@@ -1569,7 +1569,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Regular choices stay prominent while the fallback remains easy to find.
 
-**Consequences:** Categories currently use only `ORDER BY name ASC`. Apply the special ordering to CMS lists. This does not decide the public menu order.
+**Consequences:** CMS category GET orders regular categories by name and puts Unknown last. The CMS author list and UI selectors are pending.
 
 **Source:** Q-007, REC-072, [Handler] GET, [API] `listAuthors`, `listCategories`
 
@@ -2440,7 +2440,7 @@ These observations distinguish approved behavior from the reviewed repository. T
 | Area | Evidence and impact | Relevant decisions |
 |---|---|---|
 | API responses | [Handler] uses the approved error envelope. It still emits `405` with `Allow` and a generic `500` outside the documented operation responses. Category creation lists `404` without a documented trigger, and public article detail lacks a documented `400` for malformed IDs. Resolve those two cases before changing their response codes. | [DEC-019](#dec-019), [DEC-020](#dec-020), [DEC-021](#dec-021), [DEC-024](#dec-024) |
-| Categories | GET sorts by name alone. POST and PUT trim before checking length. Item validation allows zero, other negatives and some values outside PostgreSQL range. PUT can report an ID failure before checking the name. DELETE updates `category_id` without `updated_at`. The handler also treats a broad set of uniqueness conflicts as duplicate names. | [DEC-013](#dec-013), [DEC-014](#dec-014), [DEC-022](#dec-022), [DEC-024](#dec-024), [DEC-039](#dec-039), [DEC-064](#dec-064) |
+| Category database verification | The handler requests Unknown-last ordering, limits duplicate handling to the category-name index and sets reassignment timestamps in the delete transaction. The automated tests mock SQL. Run the [Postman checklist](category-postman.md) to verify ordering, collation, index behavior and rollback in PostgreSQL. | [DEC-013](#dec-013), [DEC-039](#dec-039), [DEC-064](#dec-064) |
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
 | Coverage and access | Four category operations exist. The remaining 20 CMS operations, five public operations, application interfaces and access controls are absent. Deployment protections are unverified. Review raw error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |

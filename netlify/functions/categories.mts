@@ -30,9 +30,9 @@ function errorResponse(
   return Response.json({ code, message }, { status, headers });
 }
 
-function validationError(error: FieldError) {
+function validationError(errors: FieldError[]) {
   return Response.json(
-    { code: "VALIDATION_FAILED", message: "Check the request fields.", errors: [error] },
+    { code: "VALIDATION_FAILED", message: "Check the request fields.", errors },
     { status: 400 },
   );
 }
@@ -57,14 +57,33 @@ function readCategoryName(body: unknown): { name: string } | { error: FieldError
     return { error: { field: "name", code: "INVALID_TYPE", message: "Use a string for the category name." } };
   }
 
+  // Count Unicode code points in the submitted value, including surrounding whitespace.
+  if ([...body.name].length > 255) {
+    return { error: { field: "name", code: "TOO_LONG", message: "Use at most 255 characters." } };
+  }
   const name = body.name.trim();
   if (!name) {
     return { error: { field: "name", code: "REQUIRED", message: "Provide a category name." } };
   }
-  if (name.length > 255) {
-    return { error: { field: "name", code: "TOO_LONG", message: "Use at most 255 characters." } };
-  }
   return { name };
+}
+
+function readCategoryId(param: string): number | FieldError {
+  if (param !== param.trim() || !/^-?\d+$/.test(param)) {
+    return { field: "id", code: "INVALID_FORMAT", message: "Use an integer category ID." };
+  }
+
+  const id = Number(param);
+  if (id !== -1 && (id < 1 || id > 2_147_483_647)) {
+    return { field: "id", code: "OUT_OF_RANGE", message: "Category ID is out of range." };
+  }
+  return id;
+}
+
+function isCategoryNameConflict(error: unknown): boolean {
+  return typeof error === "object" && error !== null &&
+    "code" in error && error.code === "23505" &&
+    "constraint" in error && error.constraint === "categories_name_normalized_uq";
 }
 
 export default async (request: Request, context: Context) => {
@@ -80,40 +99,27 @@ export default async (request: Request, context: Context) => {
   }
 
   try {
-    const db = getDatabase();
-
     // GET /api/cms/categories
     if (request.method === "GET") {
+      const db = getDatabase();
       const rows = await db.sql<CategoryRow>`
         SELECT id, name, is_system
         FROM categories
-        ORDER BY name ASC
+        ORDER BY (id = -1) ASC, name ASC
       `;
 
       return Response.json(rows.map(toCategory), { status: 200 });
     }
 
-    // PUT or DELETE /api/cms/categories/:id — validate ID from the URL.
-    let categoryId: number | undefined;
-    if (isItemRoute) {
-      if (!/^-?\d+$/.test(idParam)) {
-        return validationError({ field: "id", code: "INVALID_FORMAT", message: "Use an integer category ID." });
-      }
-
-      categoryId = Number(idParam);
-      if (!Number.isSafeInteger(categoryId)) {
-        return validationError({ field: "id", code: "OUT_OF_RANGE", message: "Category ID is out of range." });
-      }
-
-      // The Unknown system category is protected.
+    // DELETE /api/cms/categories/:id
+    // Reassign articles and remove the category in one transaction.
+    if (idParam !== undefined && request.method === "DELETE") {
+      const categoryId = readCategoryId(idParam);
+      if (typeof categoryId !== "number") return validationError([categoryId]);
       if (categoryId === -1) {
         return errorResponse(400, "CATEGORY_PROTECTED", "System category cannot be modified or deleted");
       }
-    }
-
-    // DELETE /api/cms/categories/:id
-    // Reassign articles and remove the category in one transaction.
-    if (request.method === "DELETE") {
+      const db = getDatabase();
       const client = await db.pool.connect();
 
       try {
@@ -123,7 +129,7 @@ export default async (request: Request, context: Context) => {
         // between checking its status and deleting it.
         const existing = await client.query<CategoryRow>(
           "SELECT id, name, is_system FROM categories WHERE id = $1 FOR UPDATE",
-          [categoryId!],
+          [categoryId],
         );
 
         if (existing.rows.length === 0) {
@@ -138,14 +144,14 @@ export default async (request: Request, context: Context) => {
 
         // Move every article assigned to this category to protected Unknown.
         await client.query(
-          "UPDATE articles SET category_id = $1 WHERE category_id = $2",
-          [-1, categoryId!],
+          "UPDATE articles SET category_id = $1, updated_at = NOW() WHERE category_id = $2",
+          [-1, categoryId],
         );
 
         // Delete the category only after its articles have been reassigned.
         await client.query(
           "DELETE FROM categories WHERE id = $1 AND is_system = false",
-          [categoryId!],
+          [categoryId],
         );
 
         await client.query("COMMIT");
@@ -173,16 +179,26 @@ export default async (request: Request, context: Context) => {
       return errorResponse(400, "INVALID_JSON", "Invalid JSON body");
     }
 
+    const categoryId = idParam === undefined ? undefined : readCategoryId(idParam);
     const categoryInput = readCategoryName(body);
-    if ("error" in categoryInput) return validationError(categoryInput.error);
+    if (typeof categoryId === "object" || "error" in categoryInput) {
+      const errors: FieldError[] = [];
+      if (typeof categoryId === "object") errors.push(categoryId);
+      if ("error" in categoryInput) errors.push(categoryInput.error);
+      return validationError(errors);
+    }
+    if (categoryId === -1) {
+      return errorResponse(400, "CATEGORY_PROTECTED", "System category cannot be modified or deleted");
+    }
     const { name } = categoryInput;
+    const db = getDatabase();
 
     // POST /api/cms/categories
-    if (request.method === "POST") {
+    if (categoryId === undefined) {
       const insertedRows = await db.sql<CategoryRow>`
         INSERT INTO categories (name)
         VALUES (${name})
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (lower(btrim(name))) DO NOTHING
         RETURNING id, name, is_system
       `;
 
@@ -198,7 +214,7 @@ export default async (request: Request, context: Context) => {
     const updatedRows = await db.sql<CategoryRow>`
       UPDATE categories
       SET name = ${name}
-      WHERE id = ${categoryId!} AND is_system = false
+      WHERE id = ${categoryId} AND is_system = false
       RETURNING id, name, is_system
     `;
 
@@ -210,7 +226,7 @@ export default async (request: Request, context: Context) => {
     const matchingRows = await db.sql<CategoryRow>`
       SELECT id, name, is_system
       FROM categories
-      WHERE id = ${categoryId!}
+      WHERE id = ${categoryId}
     `;
 
     if (matchingRows.length > 0 && matchingRows[0].is_system) {
@@ -219,10 +235,8 @@ export default async (request: Request, context: Context) => {
 
     return errorResponse(404, "CATEGORY_NOT_FOUND", "Category not found");
   } catch (error) {
-    // PostgreSQL unique-constraint violation (SQLSTATE 23505).
-    // Error wrappers vary, so inspect the error and its immediate cause.
-    const err = error as { code?: string; cause?: { code?: string } };
-    if (err?.code === "23505" || err?.cause?.code === "23505") {
+    const cause = typeof error === "object" && error !== null && "cause" in error ? error.cause : undefined;
+    if (request.method === "PUT" && (isCategoryNameConflict(error) || isCategoryNameConflict(cause))) {
       return errorResponse(400, "CATEGORY_NAME_CONFLICT", "Category name already exists");
     }
 

@@ -7,7 +7,7 @@ const categoryRow = { id: 12, name: "Paintings", is_system: false };
 const category = { id: 12, name: "Paintings", isSystem: false };
 const unknownRow = { id: -1, name: "Unknown", is_system: true };
 const selectForUpdate = "SELECT id, name, is_system FROM categories WHERE id = $1 FOR UPDATE";
-const reassignArticles = "UPDATE articles";
+const reassignArticles = "UPDATE articles SET category_id = $1, updated_at = NOW() WHERE category_id = $2";
 const deleteCategory = "DELETE FROM categories";
 
 type TransactionClient = {
@@ -23,14 +23,16 @@ const sql = mock.fn<(strings: TemplateStringsArray, ...values: unknown[]) => Pro
 const connect = mock.fn(async (): Promise<TransactionClient> => {
   throw new Error("Unexpected connection checkout");
 });
+const getDatabase = mock.fn(() => ({ sql, pool: { connect } }));
 mock.module("@netlify/database", {
-  namedExports: { getDatabase: () => ({ sql, pool: { connect } }) },
+  namedExports: { getDatabase },
 });
 const { default: handler } = await import("../netlify/functions/categories.mts");
 
 beforeEach(() => {
   sql.mock.resetCalls();
   connect.mock.resetCalls();
+  getDatabase.mock.resetCalls();
 });
 
 function request(method: string, id?: string, body?: string) {
@@ -63,20 +65,22 @@ function mockTransaction(
 function transactionSteps(query: ReturnType<typeof mockTransaction>["query"]) {
   return query.mock.calls.map(({ arguments: [statement, ...values] }) => {
     const sql = statement.replace(/\s+/g, " ").trim();
-    const operation = [reassignArticles, deleteCategory].find((prefix) => sql.startsWith(prefix));
-    return [operation ?? sql, ...values];
+    return [sql.startsWith(deleteCategory) ? deleteCategory : sql, ...values];
   });
 }
 
-test("GET maps database rows to the category response shape", async () => {
-  sql.mock.mockImplementationOnce(async () => [categoryRow, unknownRow]);
+test("GET requests regular categories by name with Unknown last", async () => {
+  const watercolors = { id: 15, name: "Watercolors", is_system: false };
+  sql.mock.mockImplementationOnce(async () => [categoryRow, watercolors, unknownRow]);
   const response = await request("GET");
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), [
     category,
+    { id: 15, name: "Watercolors", isSystem: false },
     { id: -1, name: "Unknown", isSystem: true },
   ]);
   assert.equal(sql.mock.callCount(), 1);
+  assert.match(sql.mock.calls[0].arguments[0].join(""), /ORDER BY \(id = -1\) ASC, name ASC/);
 });
 
 test("POST binds the trimmed name and returns the created category", async () => {
@@ -97,6 +101,29 @@ test("POST returns 400 for malformed JSON without issuing SQL", async () => {
   });
   assert.equal(sql.mock.callCount(), 0);
   assert.equal(connect.mock.callCount(), 0);
+  assert.equal(getDatabase.mock.callCount(), 0);
+});
+
+test("POST and PUT reject names over the length limit before trimming", async () => {
+  const body = JSON.stringify({ name: " " + "a".repeat(255) + " " });
+  for (const [method, id] of [["POST", undefined], ["PUT", "12"]] as const) {
+    const response = await request(method, id, body);
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      code: "VALIDATION_FAILED",
+      message: "Check the request fields.",
+      errors: [{ field: "name", code: "TOO_LONG", message: "Use at most 255 characters." }],
+    });
+  }
+  assert.equal(getDatabase.mock.callCount(), 0);
+});
+
+test("POST accepts a name with 255 Unicode code points", async () => {
+  const name = "🌿".repeat(255);
+  sql.mock.mockImplementationOnce(async () => [{ ...categoryRow, name }]);
+  const response = await request("POST", undefined, JSON.stringify({ name }));
+  assert.equal(response.status, 201);
+  assert.deepEqual(sql.mock.calls[0].arguments.slice(1), [name]);
 });
 
 test("POST reports field errors without issuing SQL", async (t) => {
@@ -129,6 +156,7 @@ test("POST returns 400 when the insert reports a duplicate", async () => {
     message: "Category name already exists",
   });
   assert.equal(sql.mock.callCount(), 1);
+  assert.match(sql.mock.calls[0].arguments[0].join(""), /ON CONFLICT \(lower\(btrim\(name\)\)\) DO NOTHING/);
 });
 
 test("PUT binds the name and ID and returns the renamed category", async () => {
@@ -141,16 +169,38 @@ test("PUT binds the name and ID and returns the renamed category", async () => {
   assert.deepEqual(sql.mock.calls[0].arguments.slice(1), ["Drawings", 12]);
 });
 
-test("PUT uses the same conflict code when PostgreSQL rejects a duplicate name", async () => {
-  sql.mock.mockImplementationOnce(async () => {
-    throw Object.assign(new Error("Duplicate entry"), { code: "23505" });
+test("PUT maps the category name index conflict, including a wrapped database error", async () => {
+  const conflict = Object.assign(new Error("Duplicate entry"), {
+    code: "23505",
+    constraint: "categories_name_normalized_uq",
   });
-  const response = await request("PUT", "12", '{"name":"Drawings"}');
-  assert.equal(response.status, 400);
-  assert.deepEqual(await response.json(), {
-    code: "CATEGORY_NAME_CONFLICT",
-    message: "Category name already exists",
-  });
+  for (const error of [conflict, new Error("Database request failed", { cause: conflict })]) {
+    sql.mock.mockImplementationOnce(async () => { throw error; });
+    const response = await request("PUT", "12", '{"name":"Drawings"}');
+    assert.equal(response.status, 400);
+    assert.deepEqual(await response.json(), {
+      code: "CATEGORY_NAME_CONFLICT",
+      message: "Category name already exists",
+    });
+  }
+});
+
+test("An unrelated unique violation is treated as an internal error", async (t) => {
+  t.mock.method(console, "error", () => {});
+  for (const [method, id] of [["POST", undefined], ["PUT", "12"]] as const) {
+    sql.mock.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("Duplicate ID"), {
+        code: "23505",
+        constraint: "categories_pkey",
+      });
+    });
+    const response = await request(method, id, '{"name":"Drawings"}');
+    assert.equal(response.status, 500);
+    assert.deepEqual(await response.json(), {
+      code: "INTERNAL_ERROR",
+      message: "Internal server error",
+    });
+  }
 });
 
 test("PUT returns 404 when the category does not exist", async () => {
@@ -165,8 +215,8 @@ test("PUT returns 404 when the category does not exist", async () => {
   assert.equal(sql.mock.callCount(), 2);
 });
 
-test("PUT and DELETE reject malformed and unsafe IDs and protect Unknown", async (t) => {
-  for (const id of ["-1", "abc", "9007199254740992"]) {
+test("PUT and DELETE enforce ID syntax and bounds and protect Unknown", async (t) => {
+  for (const id of ["-1", "abc", "0", "-2", "2147483648", "9007199254740992"]) {
     for (const method of ["PUT", "DELETE"]) {
       await t.test(method + " " + id, async () => {
         const response = await request(method, id, method === "PUT" ? '{"name":"Drawings"}' : undefined);
@@ -188,9 +238,31 @@ test("PUT and DELETE reject malformed and unsafe IDs and protect Unknown", async
         }
         assert.equal(sql.mock.callCount(), 0);
         assert.equal(connect.mock.callCount(), 0);
+        assert.equal(getDatabase.mock.callCount(), 0);
       });
     }
   }
+});
+
+test("PUT accepts the largest PostgreSQL integer ID", async () => {
+  sql.mock.mockImplementationOnce(async () => [{ ...categoryRow, id: 2_147_483_647 }]);
+  const response = await request("PUT", "2147483647", '{"name":"Paintings"}');
+  assert.equal(response.status, 200);
+  assert.deepEqual(sql.mock.calls[0].arguments.slice(1), ["Paintings", 2_147_483_647]);
+});
+
+test("PUT reports an invalid ID and blank name together before accessing the database", async () => {
+  const response = await request("PUT", "0", '{"name":"  "}');
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), {
+    code: "VALIDATION_FAILED",
+    message: "Check the request fields.",
+    errors: [
+      { field: "id", code: "OUT_OF_RANGE", message: "Category ID is out of range." },
+      { field: "name", code: "REQUIRED", message: "Provide a category name." },
+    ],
+  });
+  assert.equal(getDatabase.mock.callCount(), 0);
 });
 
 test("Unsupported methods retain Allow and return a generic error code", async () => {
@@ -257,8 +329,3 @@ test("DELETE rolls back and releases the client if removal fails after reassignm
   ]);
   assert.equal(release.mock.callCount(), 1);
 });
-
-test.todo("GET places Unknown after regular categories (DEC-064)");
-test.todo("POST and PUT enforce the length limit before trimming (DEC-014)");
-test.todo("PUT and DELETE reject IDs outside the approved PostgreSQL range (DEC-024)");
-test.todo("DELETE updates updatedAt for reassigned articles (DEC-039)");

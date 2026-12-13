@@ -51,7 +51,7 @@ PostgreSQL `btrim(name)` removes ordinary spaces by default. JavaScript `trim()`
 
 ### Deletion and reassignment
 
-- **Authors and categories** — The backend must protect both `Unknown` records from rename and deletion. Only categories have `is_system`. No trigger protects either fallback. When deleting a regular record, [reassign all affected articles](decisions.md#dec-038) to its fallback, [update their `updated_at`](decisions.md#dec-039) and delete the parent in one transaction. The current [category function](../netlify/functions/categories.mts) omits the timestamp update.
+- **Authors and categories** — The backend must protect both `Unknown` records from rename and deletion. Only categories have `is_system`. No trigger protects either fallback. When deleting a regular record, [reassign all affected articles](decisions.md#dec-038) to its fallback, [update their `updated_at`](decisions.md#dec-039) and delete the parent in one transaction. The [category function](../netlify/functions/categories.mts) sets `category_id` and `updated_at` in the same SQL statement.
 - **Media** — Foreign keys cover the three direct image references. The backend must also [search Plate JSON](decisions.md#dec-062) in articles, previews and banners for `mediaId` references, including drafts and inactive records. Coordinate the check with concurrent content writes. Exact node paths depend on [DEC-090](decisions.md#dec-090). Only unreferenced metadata can be deleted.
 
 ## Publication lifecycle (articles and hero banners)
