@@ -112,7 +112,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-082](#dec-082) | Use one Administrator role for the MVP | Security | Accepted | Not implemented |
 | [DEC-083](#dec-083) | Require invitations for administrator access | Security | Accepted | Not implemented |
 | [DEC-084](#dec-084) | Keep credentials and sensitive diagnostics server-side | Security | Accepted | Partially implemented |
-| [DEC-085](#dec-085) | Add automated endpoint tests incrementally and retain Postman | Development | Accepted | Not implemented |
+| [DEC-085](#dec-085) | Add automated endpoint tests incrementally and retain Postman | Development | Accepted | Implemented |
 | [DEC-086](#dec-086) | Extend TypeScript and ESLint checks to functions | Development | Accepted | Implemented |
 | [DEC-087](#dec-087) | Review focused changes and preserve developer ownership | Development | Accepted | Not applicable |
 | [DEC-088](#dec-088) | Consider React Hook Form for CMS forms | Frontend | Proposed | Not implemented |
@@ -2037,7 +2037,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Implemented
 
 **Context:** Historical local Postman results do not validate the current code.
 
@@ -2045,7 +2045,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Incremental tests catch regressions while manual requests support learning.
 
-**Consequences:** There is no configured test suite. A runner, dependencies and configuration require a separate implementation plan.
+**Consequences:** `npm test` uses Node's test runner to exercise the category handler with a mocked database SDK. The [category Postman checklist](category-postman.md) covers local routing and database effects. Extend both kinds of coverage as endpoints are added.
 
 **Source:** Q-046, REC-073, [Guidance] § 5, [Package] scripts
 
@@ -2444,7 +2444,7 @@ These observations distinguish approved behavior from the reviewed repository. T
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
 | Coverage and access | Four category operations exist. The remaining 20 CMS operations, five public operations, application interfaces and access controls are absent. Deployment protections are unverified. Review raw error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
-| Development tooling | The backend has lint and type-check coverage. The project still needs automated endpoint tests. New npm scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
+| Development tooling | The backend has lint and type-check coverage. The category suite mocks the database SDK. Local HTTP and database effects still require the [Postman checks](category-postman.md). Additional check scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
 
 [Guidance]: ../AGENTS.md
 [README]: ../README.md

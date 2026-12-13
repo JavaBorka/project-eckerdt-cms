@@ -67,9 +67,10 @@ To exercise the category API, run Netlify Functions separately with a developmen
 |---|---|
 | `npm run lint` | Run ESLint on the frontend, Vite configuration and Netlify Functions |
 | `npm run build` | Type-check the frontend, Vite configuration and Netlify Functions, then build the frontend |
+| `npm test` | Run the category handler tests with a mocked database |
 | `npm run preview` | Serve the built frontend locally |
 
-Automated endpoint tests and manual Postman checks are the next pieces of the [testing plan](docs/decisions.md#testing-and-development). Lint and build provide static checks. Endpoint tests exercise HTTP responses and database behavior.
+The category tests use Node's test runner and its experimental module mocking flag. They run without a database connection. Use the [category Postman checklist](docs/category-postman.md) to check HTTP routing and database effects on a disposable local database.
 
 ## Repository structure
 

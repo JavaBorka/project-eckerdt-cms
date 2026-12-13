@@ -101,10 +101,11 @@ Follow these phases for each independently understandable, reviewable and testab
 | `npm run preview` | Preview the built frontend.                                                                                                                                     |
 | `npm run lint`    | `eslint .` covers the frontend, Vite configuration and Netlify Functions. Functions use Node globals and the recommended TypeScript rules.                      |
 | `npm run build`   | `tsc -b && vite build` type-checks `src` through `tsconfig.app.json` and Vite configuration and Netlify Functions through `tsconfig.node.json`, then builds the frontend. |
+| `npm test`        | Node's test runner executes category handler tests in `tests/` with the database SDK mocked. |
 
-There is no configured test suite, formatter, active project hook or tracked CI workflow. Report coverage gaps, especially for backend work. Never infer endpoint correctness from a frontend build.
+The automated tests exercise the handler. See the [Postman checklist](docs/category-postman.md) for local HTTP routing and database checks. There is no configured formatter, active project hook or tracked CI workflow. Report coverage gaps, especially for backend work.
 
-**Accepted, pending implementation** — Add automated tests alongside each new backend endpoint and retain Postman scenarios (DEC-085). Include any required tooling, dependency or configuration changes in a separately approved plan.
+Add automated tests alongside each new backend endpoint and retain Postman scenarios (DEC-085). Include any required tooling, dependency or configuration changes in a separately approved plan.
 
 **Proposals only** — Adding `typecheck` and `check` scripts, staged checks in a native pre-commit hook and full validation in CI or pre-push still require approval.
 
