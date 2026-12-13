@@ -6,16 +6,17 @@ This full-stack mentoring project uses publishing workflows to teach REST API de
 
 ## Current status
 
-The [React frontend](src/App.tsx) displays the Vite starter. The [category function](netlify/functions/categories.mts) implements four operations across two routes.
+The [React frontend](src/App.tsx) displays the Vite starter. The category and author functions implement the following CMS operations.
 
 | CMS route | Implemented operations |
 |---|---|
 | `/api/cms/categories` | `GET` lists categories and `POST` creates one |
 | `/api/cms/categories/{id}` | `PUT` renames a category and `DELETE` reassigns its articles before removal |
+| `/api/cms/authors` | `GET` lists authors and `POST` creates one |
 
 The [initial migration](netlify/database/migrations/0001_initial_schema/migration.sql) defines five tables and seeds the `Unknown` author and category. The backend is responsible for protecting these records. The remaining CMS endpoints, public API, administration screens and public pages are pending.
 
-> **Development access only.** The current handler has no authentication or authorization. Keep CMS routes private until both are in place. The [access plan](docs/decisions.md#authentication-and-authorization) specifies invitation-only access with one Administrator role. Netlify Identity is the intended provider, subject to technical verification.
+> **Development access only.** Keep CMS routes private until authentication and authorization are in place. The [access plan](docs/decisions.md#authentication-and-authorization) specifies invitation-only access with one Administrator role. Netlify Identity is the intended provider, subject to technical verification.
 
 ## Architecture
 
@@ -59,7 +60,7 @@ npm run dev
 
 Open the local URL printed by Vite to see the starter page. This command runs only the frontend.
 
-To exercise the category API, run Netlify Functions separately with a development PostgreSQL database initialized from the [versioned migrations](netlify/database/migrations/). Keep `NETLIFY_DB_URL` in the server environment and out of frontend code and version control.
+To exercise the CMS API, run Netlify Functions separately with a development PostgreSQL database initialized from the [versioned migrations](netlify/database/migrations/). Keep `NETLIFY_DB_URL` in the server environment and out of frontend code and version control.
 
 ### Checks and testing
 
@@ -67,10 +68,10 @@ To exercise the category API, run Netlify Functions separately with a developmen
 |---|---|
 | `npm run lint` | Run ESLint on the frontend, Vite configuration and Netlify Functions |
 | `npm run build` | Type-check the frontend, Vite configuration and Netlify Functions, then build the frontend |
-| `npm test` | Run the category handler tests with a mocked database |
+| `npm test` | Run the category and author handler tests with a mocked database |
 | `npm run preview` | Serve the built frontend locally |
 
-The category tests use Node's test runner and its experimental module mocking flag. They run without a database connection. Use the [category Postman checklist](docs/category-postman.md) to check HTTP routing and database effects on a disposable local database.
+The handler tests use Node's test runner and its experimental module mocking flag. They run without a database connection. Use the [category](docs/category-postman.md) and [author](docs/author-postman.md) Postman checklists to verify HTTP routing and database effects on a disposable local database.
 
 ## Repository structure
 

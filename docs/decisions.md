@@ -130,8 +130,8 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 | [DEC-100](#dec-100) | Store article attribution as free text | Database | Superseded | Not applicable |
 | [DEC-101](#dec-101) | Store binary media in the database | Database | Superseded | Not applicable |
 | [DEC-102](#dec-102) | Exclude authentication and authorization from initial MVP scope | Security | Superseded | Not applicable |
-| [DEC-103](#dec-103) | Reject unsupported author methods with 405 and Allow | API | Accepted | Not implemented |
-| [DEC-104](#dec-104) | Return a generic 500 for unexpected author failures | API | Accepted | Not implemented |
+| [DEC-103](#dec-103) | Reject unsupported author methods with 405 and Allow | API | Accepted | Partially implemented |
+| [DEC-104](#dec-104) | Return a generic 500 for unexpected author failures | API | Accepted | Partially implemented |
 | [DEC-105](#dec-105) | Retain the listed category creation 404 without a runtime trigger | API | Accepted | Implemented |
 | [DEC-106](#dec-106) | Return 400 for invalid public article IDs | API | Accepted | Not implemented |
 
@@ -243,7 +243,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The category function provides a working example without a separate backend service.
 
-**Consequences:** Only `categories.mts` exists. A Vite development server alone cannot test the functions.
+**Consequences:** The category and author collection functions are implemented. Use Netlify Dev to test their routing.
 
 **Source:** Q-043, REC-003, REC-006, [Handler], [Overview] § Decisions still for mentoring
 
@@ -445,7 +445,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The approved bound applies to the submitted value, including surrounding whitespace.
 
-**Consequences:** The category handler counts Unicode code points before trimming. A 257-character submission with 255 letters between two spaces fails.
+**Consequences:** The category handler and author creation count Unicode code points before trimming. A 257-character submission with 255 letters between two spaces fails.
 
 **Source:** Q-009, REC-017, [API] `CategoryInput`, `AuthorInput`, [Handler] `readCategoryName`
 
@@ -535,7 +535,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Public clients need only the reading interface.
 
-**Consequences:** The category function implements four CMS operations. The path prefix provides no access control.
+**Consequences:** The category function implements four CMS operations and the author collection implements two. The path prefix provides no access control.
 
 **Source:** REC-004, REC-064, REC-069, [API] `paths`, [Handler] `config.path`
 
@@ -601,7 +601,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Clients can distinguish resource-specific failures and reuse common handling.
 
-**Consequences:** The category handler uses `CATEGORY_NAME_CONFLICT`, `CATEGORY_PROTECTED` and `CATEGORY_NOT_FOUND` for business failures and `INVALID_JSON` for malformed JSON. Define exact business codes for other resources as their operations are implemented.
+**Consequences:** The category handler uses `CATEGORY_NAME_CONFLICT`, `CATEGORY_PROTECTED` and `CATEGORY_NOT_FOUND`. Author creation uses `AUTHOR_NAME_CONFLICT`. Both use `INVALID_JSON` for malformed JSON.
 
 **Source:** Q-003, v0.6.5 `ErrorDraft` at `9378157`, [API] `ApiError`, [Handler]
 
@@ -689,7 +689,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** This preserves each operation’s documented contract and keeps server-managed fields under backend control.
 
-**Consequences:** Category validation can ignore a submitted `isSystem`. Copying that behavior to authors would violate their input schema.
+**Consequences:** Category validation can ignore a submitted `isSystem`. Author creation reports it as `UNEXPECTED_FIELD` along with any other body field errors.
 
 **Source:** Q-011, [API] `CategoryInput`, `AuthorInput`, `MediaInput`, `RestoreRequest`, [Handler] `readCategoryName`
 
@@ -747,7 +747,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Partially implemented
 
 **Context:** An unsupported method, such as PATCH on the author item route, may reach the author handler.
 
@@ -755,7 +755,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The header tells the caller which methods the route supports. Handler-level rejection gives the author API a predictable error body that can be tested directly.
 
-**Consequences:** Apply this rule to unsupported requests that reach the author handler. Preserve the approved OpenAPI response lists for supported operations.
+**Consequences:** The author collection returns `405` with `Allow: GET, POST` for unsupported methods that reach the handler. Author item routing and its method rejection are pending. Preserve the approved OpenAPI response lists for supported operations.
 
 **Source:** Owner approval of option A for question 1 in the follow-up API response clarification, [API] CMS Authors, [Handler] category method rejection
 
@@ -769,7 +769,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Status:** Accepted
 
-**Implementation status:** Not implemented
+**Implementation status:** Partially implemented
 
 **Context:** An author operation can fail unexpectedly. A failure during deletion may occur after articles have been reassigned within the transaction.
 
@@ -777,7 +777,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** A stable response lets clients handle unexpected failures consistently. Rollback protects the author and article assignments when a deletion cannot finish.
 
-**Consequences:** Keep raw SQL errors and sensitive details out of the response and logs. Preserve the mentor-approved OpenAPI response lists.
+**Consequences:** The author collection returns the generic error and limits diagnostics to the operation and SQLSTATE when available. Author item operations and deletion rollback are pending. Preserve the mentor-approved OpenAPI response lists.
 
 **Source:** Owner approval of option A for question 2 in the follow-up API response clarification
 
@@ -1003,7 +1003,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** The CMS can reuse labels across articles.
 
-**Consequences:** Follow [API] for POST, PUT and DELETE responses. OpenAPI v0.6.6 identifies `isSystem` as required for categories. Category operations are implemented. Author operations are pending.
+**Consequences:** OpenAPI v0.6.6 requires `isSystem` for categories. All category operations and the author collection GET and POST are implemented. Author PUT and DELETE are pending.
 
 **Source:** REC-031, REC-036, REC-037, REC-038, REC-039, REC-040, REC-041, REC-042, [API] CMS Authors and CMS Categories, [Handler]
 
@@ -1661,7 +1661,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Regular choices stay prominent while the fallback remains easy to find.
 
-**Consequences:** CMS category GET orders regular categories by name and puts Unknown last. The CMS author list and UI selectors are pending.
+**Consequences:** The CMS category and author lists order regular records by name and put Unknown last. UI selectors are pending.
 
 **Source:** Q-007, REC-072, [Handler] GET, [API] `listAuthors`, `listCategories`
 
@@ -2113,7 +2113,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Internal database details must not reach clients or leak through logs.
 
-**Consequences:** The category function uses the server SDK and a generic unexpected-error message, but logs raw errors. The project ignore file does not explicitly cover `.env`.
+**Consequences:** Both functions use the server SDK and generic unexpected-error messages. The author collection logs sanitized diagnostics. The category function still logs raw errors. The project ignore file does not explicitly cover `.env`.
 
 **Source:** [Guidance] § 4, [Hosting], [Handler] catch blocks, [Ignore]
 
@@ -2137,7 +2137,7 @@ The initial review reconciled earlier contracts `a860e11` (v0.5.1), `d7eb108` (v
 
 **Rationale:** Incremental tests catch regressions while manual requests support learning.
 
-**Consequences:** `npm test` uses Node's test runner to exercise the category handler with a mocked database SDK. The [category Postman checklist](category-postman.md) covers local routing and database effects. Extend both kinds of coverage as endpoints are added.
+**Consequences:** `npm test` uses Node's test runner to exercise both handlers with a mocked database SDK. The [category](category-postman.md) and [author](author-postman.md) Postman checklists cover local routing and database effects. Extend both kinds of coverage as endpoints are added.
 
 **Source:** Q-046, REC-073, [Guidance] § 5, [Package] scripts
 
@@ -2531,12 +2531,12 @@ These observations distinguish approved behavior from the reviewed repository. T
 
 | Area | Evidence and impact | Relevant decisions |
 |---|---|---|
-| API responses | [Handler] uses the approved error envelope and emits `405` with `Allow` and a generic `500` outside the listed operation responses. The approved author rules for these cases are pending implementation. Category creation retains its listed `404` without a runtime trigger. Public article detail will return `400` for invalid IDs outside its listed responses. | [DEC-019](#dec-019), [DEC-103](#dec-103), [DEC-104](#dec-104), [DEC-105](#dec-105), [DEC-106](#dec-106) |
+| API responses | [Handler] emits `405` with `Allow` and a generic `500` outside the listed operation responses. The author collection implements those responses under the author-specific decisions. Author item operations are pending. Category creation retains its listed `404` without a runtime trigger. Public article detail will return `400` for invalid IDs outside its listed responses. | [DEC-019](#dec-019), [DEC-103](#dec-103), [DEC-104](#dec-104), [DEC-105](#dec-105), [DEC-106](#dec-106) |
 | Category environment verification | The category handler passed the in-memory database checks below. Routing through Netlify Dev and the hosted database's migration state and collation remain unverified. See the [Postman checklist](category-postman.md) for the local HTTP checks. | [DEC-008](#dec-008), [DEC-013](#dec-013), [DEC-085](#dec-085) |
 | Editor validation | [API] requires nonempty Plate arrays and describes meaningful content and media references. Testing the configured editor is still needed to finalize node shapes and nesting for validation and media deletion. | [DEC-059](#dec-059), [DEC-062](#dec-062), [DEC-090](#dec-090) |
 | Concurrent banner publication | [API] documents serialized publications. The existing banner index enforces uniqueness. The backend still needs to serialize competing requests, including when no banner is visible. | [DEC-049](#dec-049), [DEC-050](#dec-050), [DEC-051](#dec-051) |
-| Coverage and access | Four category operations exist. The remaining 20 CMS operations, five public operations, application interfaces and access controls are absent. Deployment protections are unverified. Review raw error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
-| Development tooling | The backend has lint and type-check coverage. The regular category suite mocks the database SDK. The in-memory database checks below were run separately. Additional check scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
+| Coverage and access | Four category and two author collection operations exist. The remaining 18 CMS operations, five public operations, application interfaces and access controls are pending. Deployment protections are unverified. Review raw category error logging before exposing diagnostics. | [DEC-018](#dec-018), [DEC-079](#dec-079), [DEC-080](#dec-080), [DEC-084](#dec-084) |
+| Development tooling | The backend has lint and type-check coverage. The regular handler suites mock the database SDK. The in-memory database checks below were run separately. Additional check scripts, staged checks, hooks and CI remain separate proposals in [Guidance]. | [DEC-085](#dec-085), [DEC-086](#dec-086), [DEC-087](#dec-087) |
 
 ### Local database verification
 
@@ -2548,6 +2548,8 @@ Verified repository revision `8aabbb8` against a fresh in-memory Netlify databas
 - The database rejected a missing category reference, deletion of referenced media, invalid article and banner publication states, an empty preview array and a second visible banner. Multiple draft banners were accepted.
 
 The emulator was stopped after the run. The checks did not cover hosted PostgreSQL, Netlify HTTP routing or concurrent banner publication.
+
+The [author collection handler](../netlify/functions/authors.mts) also passed direct handler checks against a separate fresh in-memory database with migration 0001 applied. GET returned Ada, Zoe and Unknown in that order. POST generated positive IDs, trimmed names, rejected a normalized duplicate and preserved both `José` and `Jose`. Rejecting an extra field left the author rows unchanged. Netlify HTTP routing remains unverified.
 
 [Guidance]: ../AGENTS.md
 [README]: ../README.md

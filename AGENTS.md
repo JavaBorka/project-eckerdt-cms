@@ -14,7 +14,7 @@ Explain each new backend concept in the context of the task. Cover what it means
 
 - `package.json` and `package-lock.json` define an npm project using ES modules, TypeScript, React, Vite, `@netlify/functions` and `@netlify/database`.
 - `index.html` loads `src/main.tsx`, which renders `src/App.tsx` in Strict Mode. The UI is the Vite starter with CSS. The CMS screens, public site and Plate editor are pending. Plate is accepted (DEC-058). React Hook Form and Zod remain proposals (DEC-088, DEC-089).
-- `netlify/functions/categories.mts` is the only implemented Node.js function. Its `config.path` declares two routes. The handler allows GET and POST on `/api/cms/categories` and PUT and DELETE on `/api/cms/categories/:id`. Other documented resources and public routes have no handlers yet.
+- `netlify/functions/categories.mts` handles GET and POST on `/api/cms/categories` and PUT and DELETE on `/api/cms/categories/:id`. `netlify/functions/authors.mts` handles GET and POST on `/api/cms/authors`. Author item operations and other documented resources are pending.
 - `netlify/database/migrations/0001_initial_schema/migration.sql` defines the initial PostgreSQL tables, constraints, indexes and fallback records. Check for later migrations before relying on it. A committed migration alone does not establish deployment state.
 
 ## 2. Sources of truth and decision management
@@ -73,7 +73,7 @@ Follow these phases for each independently understandable, reviewable and testab
 - Locate the operation and follow its references before coding. Review path and query parameters, headers, body, validation, success and error schemas, status codes, business rules, database constraints and related handlers. Preserve agreed paths, methods, names and response shapes.
 - Use Node.js and TypeScript Netlify Functions (DEC-005). The current pattern uses a lowercase resource file under `netlify/functions/`, a default async handler taking `Request` and Netlify `Context`, and a named `config` export.
 - Apply [API validation and error decisions](docs/decisions.md#api-design-and-validation) (DEC-019–DEC-027). Check the route, method, IDs, query values and body before database lookups. Check required fields, bounds and extra-property rules per schema. Handle malformed JSON separately. Return field errors together under `VALIDATION_FAILED`.
-- Map typed rows explicitly, as in `CategoryRow` → `toCategory` → `Category`. Use `Response.json` with the operation's status and headers. Distinguish invalid input, missing records, known database conflicts and unexpected failures. Errors require `code` and `message`. For `VALIDATION_FAILED`, include an `errors` array with `field`, `code` and `message` for each entry. The category handler's 405 with `Allow` and generic 500 statuses are documented discrepancies. Do not copy those statuses as conventions or invent replacement statuses.
+- Map typed rows explicitly, as in `CategoryRow` → `toCategory` → `Category`. Use `Response.json` with the operation's status and headers. Distinguish invalid input, missing records, known database conflicts and unexpected failures. Errors require `code` and `message`. For `VALIDATION_FAILED`, include an `errors` array with `field`, `code` and `message` for each entry. For the author handler, follow [DEC-103](docs/decisions.md#dec-103) for unsupported methods and [DEC-104](docs/decisions.md#dec-104) for unexpected failures. Consult [DEC-019](docs/decisions.md#dec-019) and the approved decisions for each resource before adding a runtime response.
 - For editor-dependent work, check [DEC-090](docs/decisions.md#dec-090). The deferred Plate schema affects article and banner content writes and safe media deletion. Independent operations can proceed.
 
 ### PostgreSQL
@@ -101,9 +101,9 @@ Follow these phases for each independently understandable, reviewable and testab
 | `npm run preview` | Preview the built frontend.                                                                                                                                     |
 | `npm run lint`    | `eslint .` covers the frontend, Vite configuration and Netlify Functions. Functions use Node globals and the recommended TypeScript rules.                      |
 | `npm run build`   | `tsc -b && vite build` type-checks `src` through `tsconfig.app.json` and Vite configuration and Netlify Functions through `tsconfig.node.json`, then builds the frontend. |
-| `npm test`        | Node's test runner executes category handler tests in `tests/` with the database SDK mocked. |
+| `npm test`        | Node's test runner executes category and author handler tests in `tests/` with the database SDK mocked. |
 
-The automated tests exercise the handler. See the [Postman checklist](docs/category-postman.md) for local HTTP routing and database checks. There is no configured formatter, active project hook or tracked CI workflow. Report coverage gaps, especially for backend work.
+The automated tests exercise the handlers. See the [category](docs/category-postman.md) and [author](docs/author-postman.md) Postman checklists for local HTTP routing and database checks. There is no configured formatter, active project hook or tracked CI workflow. Report coverage gaps, especially for backend work.
 
 Add automated tests alongside each new backend endpoint and retain Postman scenarios (DEC-085). Include any required tooling, dependency or configuration changes in a separately approved plan.
 
