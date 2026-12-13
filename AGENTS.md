@@ -14,7 +14,7 @@ Explain each new backend concept in the context of the task. Cover what it means
 
 - `package.json` and `package-lock.json` define an npm project using ES modules, TypeScript, React, Vite, `@netlify/functions` and `@netlify/database`.
 - `index.html` loads `src/main.tsx`, which renders `src/App.tsx` in Strict Mode. The UI is the Vite starter with CSS. The CMS screens, public site and Plate editor are pending. Plate is accepted (DEC-058). React Hook Form and Zod remain proposals (DEC-088, DEC-089).
-- `netlify/functions/categories.mts` handles GET and POST on `/api/cms/categories` and PUT and DELETE on `/api/cms/categories/:id`. `netlify/functions/authors.mts` handles GET and POST on `/api/cms/authors`. Author item operations and other documented resources are pending.
+- `netlify/functions/categories.mts` and `netlify/functions/authors.mts` handle GET and POST on their CMS collection routes and PUT and DELETE on their item routes. Other documented resources are pending.
 - `netlify/database/migrations/0001_initial_schema/migration.sql` defines the initial PostgreSQL tables, constraints, indexes and fallback records. Check for later migrations before relying on it. A committed migration alone does not establish deployment state.
 
 ## 2. Sources of truth and decision management
@@ -81,7 +81,7 @@ Follow these phases for each independently understandable, reviewable and testab
 - Use direct SQL through `@netlify/database` (DEC-006). Inspect existing `getDatabase()` and tagged `db.sql` queries. Always parameterize values, including `$1`-style placeholders with a values array for client queries. Never concatenate untrusted input into SQL. Explain the benefit of any new access abstraction and obtain approval before introducing it or an ORM.
 - Check application validation against SQL types, checks, foreign keys and indexes. Handle constraint failures consistently, including concurrent writes. For authors and categories, check submitted name length before trimming and preserve uniqueness under `lower(btrim(name))`. Protect both `Unknown` records at ID `-1` from modification and deletion. Only categories have `is_system` (DEC-012–DEC-014).
 - Keep dependent writes atomic on one pooled client (DEC-017). Lock rows where needed. Commit only on success, roll back on failure or early exit and release the client in `finally`.
-- For author or category deletion, reassign all affected articles to `Unknown` and update their `updated_at` in the same transaction as deletion (DEC-038, DEC-039). The category handler demonstrates row locking but omits the timestamp update. For CMS lists, place `Unknown` last (DEC-064).
+- For author or category deletion, reassign all affected articles to `Unknown` and update their `updated_at` in the same transaction as deletion (DEC-038, DEC-039). Both handlers lock the author or category before reassigning its articles. For CMS lists, place `Unknown` last (DEC-064).
 - Prefer a new versioned migration for schema changes. Before editing an applied migration, explain deployment and data risks and obtain explicit approval. Never run destructive database operations without explicit approval.
 
 ### Security

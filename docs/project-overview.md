@@ -4,7 +4,7 @@
 
 Build a CMS and a public website about the life and work of Alexander Eckerdt. The mentoring goal is to learn REST API design, request validation, relational modeling and transactions through real publishing workflows.
 
-This overview describes the [approved design](decisions.md#decision-index). The [README](../README.md#current-status) describes what currently runs. The category function is the only implemented API handler.
+This overview describes the [approved design](decisions.md#decision-index). The CMS author and category handlers are implemented. The [README](../README.md#current-status) tracks current implementation coverage.
 
 ## Architecture
 
